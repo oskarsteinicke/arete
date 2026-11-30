@@ -2212,19 +2212,31 @@ function obFinish() {
   }
 
   launchConfetti(0.4);
-  go('home', {}, false);
+  // Someone who came for a challenge lands on it, not on a generic home screen
+  const challenged = _takePendingChallenge();
+  go(challenged ? 'challenges' : 'home', {}, false);
 
   // An invite link is deferred until here, so someone arriving from a shared
   // group link actually lands on the invite instead of a generic home screen.
   const invited = _hasPendingJoin();
   if (invited && typeof _handlePendingJoin === 'function') _handlePendingJoin();
 
-  // Show feature tour after a short delay — but not on top of an invite
-  if (!invited) setTimeout(() => showFeatureTour(), 1200);
+  // Show feature tour after a short delay — but not on top of an invite or a challenge
+  if (!invited && !challenged) setTimeout(() => showFeatureTour(), 1200);
 }
 
 function _hasPendingJoin() {
   try { return !!localStorage.getItem('hvi_pending_join'); } catch { return false; }
+}
+
+// A challenge accepted while onboarding was showing (social.js, acceptChallenge).
+// Read once: the note is cleared as it is read.
+function _takePendingChallenge() {
+  try {
+    const was = !!localStorage.getItem('hvi_pending_challenge');
+    localStorage.removeItem('hvi_pending_challenge');
+    return was;
+  } catch { return false; }
 }
 
 function obSkip() {
@@ -2232,7 +2244,7 @@ function obSkip() {
   LS.set('hvi_onboarded', true);
   const overlay = document.getElementById('ob-overlay');
   if (overlay) overlay.remove();
-  go('home', {}, false);
+  go(_takePendingChallenge() ? 'challenges' : 'home', {}, false);
   if (_hasPendingJoin() && typeof _handlePendingJoin === 'function') _handlePendingJoin();
 }
 

@@ -1955,7 +1955,7 @@ function toggleQuickLog() {
 // logging water from the quick menu happens on whatever screen you are already
 // on, so without this there is nothing to say it worked.
 let _toastTimer = null;
-function showToast(msg) {
+function showToast(msg, ms = 1700) {
   try {
     let el = document.getElementById('toast');
     if (!el) {
@@ -1966,13 +1966,15 @@ function showToast(msg) {
     }
     el.textContent = msg;
     el.classList.remove('toast--shield', 'toast--action');
+    // A sentence too long for one line wraps instead of running off the screen
+    el.classList.toggle('toast--wrap', String(msg).length > 44);
     _toastAction = null;
     // Restart the animation even if a toast is already on screen.
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');
     clearTimeout(_toastTimer);
-    _toastTimer = setTimeout(() => el.classList.remove('show'), 1700);
+    _toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   } catch {}
 }
 
@@ -4013,11 +4015,15 @@ function renderHome() {
         const dismissedAt = parseInt(localStorage.getItem('hvi_invite_dismissed') || '0');
         const daysSinceDismiss = (Date.now() - dismissedAt) / 86400000;
         if (_overallStreak >= 3 && daysSinceDismiss > 7) {
+          // The weekly challenge from Arete is the one to offer: it needs no
+          // friend to get going. Challenging a friend is a tap further in.
+          const wk = typeof AreteWeekly !== 'undefined' ? AreteWeekly.offer(today()) : null;
+          const wkTitle = wk && `${wk.startDate > today() ? "Next week's" : "This week's"} challenge: ${esc(wk.name)}`;
           return `<div class="hm-feedback-banner ani" style="display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .12),rgba(var(--accent-rgb), .04));border:1px solid rgba(var(--accent-rgb), .2);border-radius:14px;cursor:pointer" onclick="go('challenges')">
-            <div style="font-size:24px;flex-shrink:0">⚔️</div>
+            <div style="font-size:24px;flex-shrink:0">${wk ? wk.icon : '⚔️'}</div>
             <div style="flex:1;min-width:0">
-              <div style="font-weight:600;font-size:14px;color:var(--text)">Challenge a friend</div>
-              <div style="font-size:12px;color:var(--text-dim);margin-top:2px">Compete on streaks, workouts, or journaling</div>
+              <div style="font-weight:600;font-size:14px;color:var(--text)">${wk ? wkTitle : 'Challenge a friend'}</div>
+              <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${wk ? esc(wk.desc) + '. Same week for everyone.' : 'Compete on streaks, workouts, or journaling'}</div>
             </div>
             <button onclick="event.stopPropagation();localStorage.setItem('hvi_invite_dismissed',Date.now().toString());this.closest('.hm-feedback-banner').remove()" style="background:none;border:none;color:var(--text-dim);font-size:18px;padding:4px;cursor:pointer">✕</button>
           </div>`;
@@ -4032,7 +4038,7 @@ function renderHome() {
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
           <span style="font-size:20px">${ch.icon}</span>
           <span style="font-weight:600;font-size:14px;color:var(--text)">${esc(ch.name)}</span>
-          <span style="margin-left:auto;font-size:11px;color:var(--text-dim)">${prog.done ? '✓ Done' : left + 'd left'}</span>
+          <span style="margin-left:auto;font-size:11px;color:var(--text-dim)">${prog.done ? '✓ Done' : ch.startDate > today() ? _challengeWhen(ch, prog) : left + 'd left'}</span>
         </div>
         <div style="height:6px;background:rgba(var(--text-rgb), .06);border-radius:3px;overflow:hidden">
           <div style="height:100%;width:${(prog.pct*100).toFixed(0)}%;background:${prog.done ? 'var(--accent-b)' : 'var(--accent)'};border-radius:3px;transition:width .3s"></div>
@@ -4624,13 +4630,13 @@ function shareInvite() {
   }
 }
 
+// The ordinary toast, for the callers that still use this name ("Challenge
+// accepted!", "Link copied!", "Joined group!", storage full). It drew the
+// centred .streak-toast celebration box with bottom:100px added on top of its
+// top:50%, which stretched it into a tall panel from mid-screen down to the
+// nav bar. connect.js had already moved off it for the same reason.
 function _showToast(msg, duration = 2500) {
-  const el = document.createElement('div');
-  el.className = 'streak-toast';
-  el.style.cssText = `bottom:100px;animation-duration:${(duration/1000).toFixed(1)}s`;
-  el.textContent = msg;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), duration);
+  showToast(msg, duration);
 }
 
 // ── PWA INSTALL PROMPT ──────────────────────────────────────────────────

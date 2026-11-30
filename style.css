@@ -2031,6 +2031,9 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 }
 .chal-action-btn:active { transform: scale(0.97); }
 .chal-action-remove { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.2); }
+/* The weekly challenge from Arete, until it is joined */
+.chal-weekly { border-color: rgba(var(--accent-rgb), 0.35); }
+.chal-join-btn { padding: 11px; border-color: var(--orange); background: var(--orange); color: var(--on-orange); font-size: 14px; font-weight: 700; }
 .chal-tmpl {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius);
@@ -3001,6 +3004,7 @@ nav.has-pill .ni.active::before { display: none; }
   opacity: 0; transition: opacity .18s ease, transform .18s ease;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.toast--wrap { width: calc(100% - 48px); max-width: 420px; white-space: normal; border-radius: 16px; text-align: center; line-height: 1.4; }
 .toast.toast--action { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 18px; font-size: 14px; }
 .toast.toast--action.show { pointer-events: auto; }
 .toast-act {

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weekly Challenge: a Free 7-Day Challenge Every Monday | Arete</title>
+  <meta name="description" content="A free 7-day challenge every week, the same dates for everyone: sleep, training, food or journaling. Join in one tap and track it in the Arete app.">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="canonical" href="https://get-arete.com/challenge">
+  <meta property="og:title" content="This week's Arete challenge">
+  <meta property="og:description" content="One free 7-day challenge a week, the same dates for everyone. Join in one tap.">
+  <meta property="og:image" content="https://get-arete.com/assets/arete_og_image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://get-arete.com/challenge">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Arete">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&display=swap">
+  <link rel="stylesheet" href="/tokens.css?v=209">
+  <link rel="stylesheet" href="/calc.css?v=3">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Arete Weekly Challenge",
+    "url": "https://get-arete.com/challenge",
+    "description": "One free 7-day challenge a week, Monday to Sunday, the same dates for everyone: sleep, training, food or journaling.",
+    "isPartOf": { "@type": "WebSite", "name": "Arete", "url": "https://get-arete.com" },
+    "publisher": { "@type": "Organization", "name": "Arete", "url": "https://get-arete.com" }
+  }
+  </script>
+  <style>
+    /* The week is the picture: seven days, the same seven for everyone. */
+    .wk { padding-top: 20px; padding-bottom: 64px; }
+    @media (min-width: 960px) { .wk { padding-top: 48px; padding-bottom: 88px; } }
+    .wk h1 { max-width: 13ch; }
+    .days { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 36px; max-width: 640px; }
+    .days li { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 16px; border: 1px solid var(--c-line); border-radius: 14px; }
+    .days span { font-size: 13px; color: var(--c-muted); }
+    .days b { font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; font-size: clamp(22px, 6vw, 34px); }
+    .days li.past { opacity: 0.35; }
+    .days li.today { border-color: var(--c-orange); }
+    .days li.today span { color: var(--c-orange); }
+    .goal { margin-top: 14px; font-size: 15px; color: var(--c-muted); }
+    .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 36px; }
+    .cta .hint { margin: 0; }
+    .share {
+      display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; margin-top: 4px;
+      border: 1px solid var(--c-line); border-radius: 14px; background: none; color: var(--c-white);
+      font: inherit; font-weight: 600; font-size: 15px; cursor: pointer;
+      transition: border-color var(--dur-fast) var(--ease);
+    }
+    .share:hover { border-color: var(--c-white); }
+    .share:focus-visible { outline: 2px solid var(--c-white); outline-offset: 3px; }
+    .prose ol { margin: 0 0 16px 1.2em; }
+    .prose ol li { margin-bottom: 12px; color: var(--c-muted); }
+  </style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="/landing.html" aria-label="Arete"><img src="/icon-192.png" alt="" width="32" height="32"><span>Arete</span></a>
+  <a class="open" href="/" onclick="localStorage.setItem('hvi_from_landing','1')">Open app</a>
+</header>
+
+<main>
+  <!-- Written out for the first week, so the page reads without scripts.
+       The script below swaps in whichever week it is. -->
+  <section class="wrap wk">
+    <h1 id="name">7&nbsp;Hours, 5&nbsp;Nights<span class="dot">.</span></h1>
+    <p class="lede" id="lede">Sleep 7 hours or more on 5 nights, Monday, November 30 to Sunday, December 6. One challenge a week from Arete, the same dates for everyone.</p>
+
+    <ol class="days" id="days" aria-label="The seven days">
+      <li><span>Mon</span><b>30</b></li>
+      <li><span>Tue</span><b>1</b></li>
+      <li><span>Wed</span><b>2</b></li>
+      <li><span>Thu</span><b>3</b></li>
+      <li><span>Fri</span><b>4</b></li>
+      <li><span>Sat</span><b>5</b></li>
+      <li><span>Sun</span><b>6</b></li>
+    </ol>
+    <p class="goal" id="goal">Any 5 of the 7 count.</p>
+
+    <div class="cta">
+      <a class="btn-start" id="join" href="/?challenge=eyJ0Ijoid2tfc2xlZXA3IiwicyI6IjIwMjYtMTEtMzAiLCJlIjoiMjAyNi0xMi0wNiIsIm4iOiJBcmV0ZSJ9" onclick="try{localStorage.setItem('hvi_from_landing','1')}catch(e){}">Join the challenge</a>
+      <p class="hint">Opens the Arete app in your browser. Free, no account needed.</p>
+    </div>
+  </section>
+
+  <section class="wrap prose">
+    <h2>How it works</h2>
+    <ol>
+      <li><strong>Join.</strong> Tap the button and the challenge goes into the Arete app, with a bar that fills as you go.</li>
+      <li><strong>Log it.</strong> <span id="how">Each morning, tap + in the app, then Log Sleep, and enter when you went to bed and when you woke up. A connected sleep tracker fills it in for you. A night counts when it reaches 7 hours.</span></li>
+      <li><strong>Finish by Sunday.</strong> <span id="finish">5 of the 7 days, by Sunday night.</span> A new challenge starts every Monday.</li>
+    </ol>
+
+    <h2>Better with someone</h2>
+    <p>Everyone who joins does the same seven days, so it is easy to do with a friend. Send them this page.</p>
+    <button class="share" id="share" type="button">Send this page</button>
+
+    <h2>Next week</h2>
+    <p id="next"><strong>3 Workouts.</strong> Train 3 times, Monday, December 7 to Sunday, December 13.</p>
+  </section>
+
+  <section class="wrap app">
+    <h2>One app for the whole week<span class="dot">.</span></h2>
+    <p>Sleep, training, food, habits and a journal in one place, and a coach that reads all of it. Free.</p>
+    <a class="btn-start" href="/" onclick="localStorage.setItem('hvi_from_landing','1')">Start free</a>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <a class="brand" href="/landing.html"><img src="/icon-192.png" alt="" width="24" height="24" loading="lazy"><span>get-arete.com</span></a>
+  <nav aria-label="More from Arete">
+    <a href="/challenge" aria-current="page">Weekly challenge</a>
+    <a href="/calorie-calculator">Calorie calculator</a>
+    <a href="/one-rep-max-calculator">One rep max calculator</a>
+    <a href="/sleep-calculator">Sleep calculator</a>
+    <a href="https://www.instagram.com/arete_habits/" rel="me noopener" target="_blank">Instagram</a>
+    <a href="https://www.tiktok.com/@arete_habits1" rel="me noopener" target="_blank">TikTok</a>
+    <a href="https://www.youtube.com/@ARETE_Habits" rel="me noopener" target="_blank">YouTube</a>
+    <a href="/privacy.html">Privacy</a>
+  </nav>
+</footer>
+
+<script src="/source.js"></script>
+<script src="/weekly.js?v=1"></script>
+<script>
+(function () {
+  var W = window.AreteWeekly;
+  if (!W) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var now = new Date();
+  var today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  var ch = W.offer(today), next = W.after(ch);
+  var span = function (c) { return W.longDate(c.startDate) + ' to ' + W.longDate(c.endDate); };
+  var what = function (c) { return c.desc.replace(/ this week$/, ''); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); };
+
+  // Break only at the comma: "7 Hours, / 5 Nights", never "7 Hours, 5 / Nights"
+  $('name').innerHTML = esc(ch.name).split(', ').map(function (p) { return p.replace(/ /g, '&nbsp;'); }).join(', ') + '<span class="dot">.</span>';
+  $('lede').textContent = what(ch) + ', ' + span(ch) + '. One challenge a week from Arete, the same dates for everyone.';
+  $('goal').textContent = 'Any ' + ch.goal + ' of the 7 count.';
+  $('how').textContent = ch.how;
+  $('finish').textContent = ch.goal + ' of the 7 days, by Sunday night.';
+  $('next').innerHTML = '<strong>' + esc(next.name) + '.</strong> ' +
+    esc(what(next).charAt(0).toUpperCase() + what(next).slice(1)) + ', ' + esc(span(next)) + '.';
+
+  // The week, with the days already gone dimmed and today marked
+  var days = '';
+  for (var i = 0; i < 7; i++) {
+    var d = W.addDays(ch.startDate, i);
+    var dt = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+    var cls = d < today ? ' class="past"' : d === today ? ' class="today"' : '';
+    days += '<li' + cls + (d === today ? ' aria-current="date"' : '') + '><span>' +
+      dt.toLocaleDateString('en-US', { weekday: 'short' }) + '</span><b>' + dt.getDate() + '</b></li>';
+  }
+  $('days').innerHTML = days;
+
+  // Joining carries where the visitor came from, as every link into the app does
+  var src = window.areteSource && window.areteSource();
+  $('join').setAttribute('href', '/?challenge=' + W.payload(ch) + (src ? '&' + new URLSearchParams(src).toString() : ''));
+
+  $('share').addEventListener('click', function () {
+    var url = 'https://get-arete.com/challenge';
+    var text = "This week's Arete challenge: " + ch.name + '. ' + what(ch) + '. Want to do it with me?';
+    var btn = this;
+    var copied = function () { btn.textContent = 'Link copied'; setTimeout(function () { btn.textContent = 'Send this page'; }, 2000); };
+    if (navigator.share) navigator.share({ title: "This week's Arete challenge", text: text, url: url }).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + url).then(copied, function () {});
+  });
+})();
+</script>
+</body>
+</html>

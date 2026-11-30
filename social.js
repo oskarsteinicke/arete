@@ -796,6 +796,13 @@ const CHALLENGE_TEMPLATES = [
   { id: 'meal_tracker',  icon: '🥗', name: 'Track Every Meal',     desc: 'Log at least one meal every day for 7 days', duration: 7, metric: 'meal_days', goal: 7 },
 ];
 
+// A template by id: one of the above, or one of the weekly challenges from
+// Arete (weekly.js), which arrive by link or from the card on this screen.
+function _findTemplate(id) {
+  return CHALLENGE_TEMPLATES.find(t => t.id === id) ||
+    (typeof AreteWeekly !== 'undefined' ? AreteWeekly.byId(id) : null);
+}
+
 function _getChallenges() { return JSON.parse(localStorage.getItem('hvi_challenges') || '[]'); }
 function _saveChallenges(c) { localStorage.setItem('hvi_challenges', JSON.stringify(c)); if (typeof schedulePush === 'function') schedulePush(); }
 
@@ -837,6 +844,10 @@ function _challengeProgress(challenge) {
       case 'meal_days':
         if ((mealLog[date]?.meals || []).length > 0) count++;
         break;
+      case 'sleep_nights':
+        // A night is filed under the morning it ended, the day it was logged
+        if ((sleepLog[date]?.hours || 0) >= (challenge.hours || 7)) count++;
+        break;
     }
   }
   return { count, pct: Math.min(1, count / challenge.goal), done: count >= challenge.goal };
@@ -846,6 +857,17 @@ function _daysLeft(challenge) {
   const end = new Date(challenge.endDate + 'T23:59:59');
   const now = new Date();
   return Math.max(0, Math.ceil((end - now) / 86400000));
+}
+
+// What the progress line says on the right. A weekly challenge joined before
+// its Monday hasn't begun, and "9d left" would read as nine days to do it in.
+function _challengeWhen(challenge, prog) {
+  if (prog.done) return '✓ Complete!';
+  if (challenge.startDate > today()) {
+    const day = new Date(challenge.startDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' });
+    return 'Starts ' + day;
+  }
+  return _daysLeft(challenge) + 'd left';
 }
 
 function createChallenge(templateId) {
@@ -901,7 +923,11 @@ function _shareChallengeLink(challenge) {
     n: challenge.createdBy,
   });
   const url = `https://get-arete.com/?challenge=${payload}&utm_source=share&utm_medium=challenge`;
-  const text = `${challenge.createdBy} challenged you: ${challenge.icon} ${challenge.name}. ${challenge.desc}. Can you keep up?`;
+  // The weekly one isn't the sharer's own challenge to issue: they invite
+  // someone into the week they are doing.
+  const text = challenge.weekly
+    ? `Join me in this week's Arete challenge: ${challenge.icon} ${challenge.name}. ${challenge.desc}. Same week for everyone, free.`
+    : `${challenge.createdBy} challenged you: ${challenge.icon} ${challenge.name}. ${challenge.desc}. Can you keep up?`;
 
   if (navigator.share) {
     navigator.share({ title: `Arete Challenge: ${challenge.name}`, text, url }).catch(() => {
@@ -921,8 +947,9 @@ function _copyChallengeLink(url) {
 function acceptChallenge(payload) {
   try {
     const data = _decodeChallenge(payload);
-    const tmpl = CHALLENGE_TEMPLATES.find(t => t.id === data.t);
+    const tmpl = _findTemplate(data.t);
     if (!tmpl) return;
+    const weekly = !CHALLENGE_TEMPLATES.includes(tmpl);
 
     const challenges = _getChallenges();
     // Don't add duplicate
@@ -942,18 +969,57 @@ function acceptChallenge(payload) {
       goal: tmpl.goal,
       startDate: data.s,
       endDate: data.e,
-      createdBy: data.n || 'A friend',
+      // A weekly challenge is always from Arete, whatever the link says
+      createdBy: weekly ? 'Arete' : (data.n || 'A friend'),
       accepted: true,
     };
+    if (weekly) { challenge.weekly = true; if (tmpl.hours) challenge.hours = tmpl.hours; }
     challenges.push(challenge);
     _saveChallenges(challenges);
     // Never the challenger's name, nor a group's name or code: analytics gets no names.
     track('challenge_accepted', { template: data.t });
     if (typeof _showToast === 'function') _showToast(`Challenge accepted! ${tmpl.icon} ${tmpl.name}`);
+    // Someone new arrives on a challenge link and meets onboarding first. Going
+    // to the challenge now would happen underneath it and be replaced by home
+    // when it ends, so leave a note for obFinish to land them on it instead.
+    if (typeof LS !== 'undefined' && !LS.get('hvi_onboarded', false)) {
+      try { localStorage.setItem('hvi_pending_challenge', '1'); } catch {}
+    }
     go('challenges');
   } catch (e) {
     console.warn('[challenge] failed to accept:', e);
   }
+}
+
+// The weekly challenge, joined from the card on the Challenges screen: the
+// same path as arriving by its link.
+function joinWeeklyChallenge() {
+  if (typeof AreteWeekly === 'undefined') return;
+  const ch = AreteWeekly.offer(today());
+  acceptChallenge(decodeURIComponent(AreteWeekly.payload(ch)));
+}
+
+// The card for the weekly challenge, until it has been joined.
+function _weeklyCardHTML(challenges) {
+  if (typeof AreteWeekly === 'undefined') return '';
+  const ch = AreteWeekly.offer(today());
+  if (!ch || challenges.some(c => c.templateId === ch.id && c.startDate === ch.startDate)) return '';
+  const fmt = s => new Date(s + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const label = ch.startDate > today() ? 'Next week, from Arete' : 'This week, from Arete';
+  return `<div class="sec-lbl" style="padding:4px 24px 8px">${label}</div>
+    <div class="chal-list ani"><div class="chal-card chal-weekly">
+      <div class="chal-card-head">
+        <div class="chal-card-icon">${ch.icon}</div>
+        <div class="chal-card-info">
+          <div class="chal-card-name">${esc(ch.name)}</div>
+          <div class="chal-card-desc">${esc(ch.desc)}</div>
+          <div class="chal-card-from">${fmt(ch.startDate)} to ${fmt(ch.endDate)}. Same week for everyone.</div>
+        </div>
+      </div>
+      <div class="chal-actions">
+        <button class="chal-action-btn chal-join-btn" onclick="joinWeeklyChallenge()">Join</button>
+      </div>
+    </div></div>`;
 }
 
 function removeChallenge(id) {
@@ -976,7 +1042,6 @@ function renderChallenges() {
 
   const activeHTML = active.length ? active.map(ch => {
     const prog = _challengeProgress(ch);
-    const left = _daysLeft(ch);
     return `<div class="chal-card">
       <div class="chal-card-head">
         <div class="chal-card-icon">${ch.icon}</div>
@@ -990,7 +1055,7 @@ function renderChallenges() {
         <div class="chal-prog-bar"><div class="chal-prog-fill${prog.done ? ' chal-prog-done' : ''}" style="width:${(prog.pct * 100).toFixed(0)}%"></div></div>
         <div class="chal-prog-label">
           <span>${prog.count}/${ch.goal}</span>
-          <span>${prog.done ? '✓ Complete!' : left + 'd left'}</span>
+          <span>${_challengeWhen(ch, prog)}</span>
         </div>
       </div>
       <div class="chal-actions">
@@ -1015,6 +1080,7 @@ function renderChallenges() {
       </div>`;
     }).join('')}` : '';
 
+  const weeklyHTML = _weeklyCardHTML(challenges);
   const templateHTML = CHALLENGE_TEMPLATES.map(t => `
     <div class="chal-tmpl" onclick="createChallenge('${t.id}')">
       <div class="chal-tmpl-icon">${t.icon}</div>
@@ -1028,7 +1094,8 @@ function renderChallenges() {
   document.getElementById('view').innerHTML = `
     <button class="back" onclick="go('home')"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Back</button>
     <div class="page-head ani"><div class="page-title">Challenges</div><div class="page-sub">Compete with friends. Stay accountable.</div></div>
-    <div class="sec-lbl" style="padding:4px 24px 8px">Active</div>
+    ${weeklyHTML}
+    <div class="sec-lbl" style="padding:${weeklyHTML ? '20px' : '4px'} 24px 8px">Active</div>
     <div class="chal-list ani">${activeHTML}</div>
     ${completedHTML}
     <div class="sec-lbl" style="padding:20px 24px 8px">Start a Challenge</div>

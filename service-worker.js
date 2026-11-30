@@ -1,10 +1,11 @@
-const CACHE = 'arete-v219';
+const CACHE = 'arete-v220';
 const ASSETS = [
   '/',
   '/index.html',
   '/tokens.css',
   '/style.css',
   '/data.js',
+  '/weekly.js',
   '/app.js',
   '/connect.js',
   '/patterns.js',

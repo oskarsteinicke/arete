@@ -338,5 +338,23 @@ module.exports = function () {
     }
   }
 
+  // Live on the App Store since 2026-11-30. The landing page points iPhone
+  // visitors there. The challenge page does not yet: the App Store version
+  // (1.0, build 1) predates the weekly challenge, so a visitor sent there
+  // could not join it. Add it to that page once 1.0.1 is out.
+  r.section('the iPhone app is linked from the landing page');
+  {
+    const html = read('landing.html');
+    const ID = '6835275964';
+    r.check('Safari on iPhone offers the app', html.includes(`<meta name="apple-itunes-app" content="app-id=${ID}">`));
+    const links = html.match(/https:\/\/apps\.apple\.com\/[^"]+/g) || [];
+    r.check('in the hero and at the end, to this app and no other', links.length === 2 && links.every(u => u === `https://apps.apple.com/app/id${ID}`), links.join(' '));
+    r.check('no imitation of Apple\'s badge or logo', !/Download on the App Store||apple-logo/i.test(html));
+    const ch = read('challenge.html');
+    // Drop this check when 1.0.1 (with weekly.js) is live on the App Store
+    r.check('the challenge page keeps people on the web app until the iPhone app has the challenge',
+      !/apple-itunes-app|apps\.apple\.com/.test(ch));
+  }
+
   return r.finish();
 };
