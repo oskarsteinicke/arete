@@ -42,6 +42,58 @@ const ALLOWED_ORIGINS = [
 const MODEL = 'gemini-2.5-flash';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
+// ── The coach is not a doctor ─────────────────────────────────────────────
+// coach.js tells the coach this, but only since v245 (Nov 16). The iPhone app
+// that went live on Nov 30 is build 1, made the day before, and a store app
+// cannot change until its update is approved. Every request that speaks as
+// the coach comes through here, so the rule is added here too: for that
+// build, and for any copy of the web app a phone has kept from before.
+//
+// Only coach requests are touched: the chat, the daily focus line and the
+// weekly review all open with COACH_MARK. Meal scans, Log anything and the
+// program builder pass through byte for byte. A request that already carries
+// the rule is left alone. Keep MEDICAL_RULE word for word the same as the
+// line in coach.js (tests/coachrule.test.js checks).
+const COACH_MARK = 'You are Arete Coach';
+const MEDICAL_RULE = 'You are not a doctor. For pain, an injury, illness, a medical condition, medication or disordered eating, say that in one sentence and send them to a doctor or physio; never diagnose, treat or prescribe. Chest pain, fainting, trouble breathing or thoughts of harming themselves: tell them to get urgent help now (their emergency number) and coach nothing else. You can still say to rest the painful area and train around it.';
+
+const _texts = parts => (Array.isArray(parts) ? parts : []).map(p => (p && typeof p.text === 'string') ? p.text : '').join('\n');
+
+// bodyText: the request as the app sent it. kind: 'gemini' or 'groq'.
+// Returns the text to forward: the same text unless a rule had to be added.
+function withMedicalRule(bodyText, kind) {
+  if (typeof bodyText !== 'string' || !bodyText.includes(COACH_MARK)) return bodyText;
+  let body;
+  try { body = JSON.parse(bodyText); } catch { return bodyText; }
+  if (!body || typeof body !== 'object') return bodyText;
+  // The coach's own instructions: the system text, or for the daily focus
+  // line the prompt it sends as the first message. Whether the rule is there
+  // already is read from these alone, so a person typing "you are not a
+  // doctor" into the chat cannot switch it off.
+  const isCoach = t => t.startsWith(COACH_MARK) || t.includes('\n' + COACH_MARK);
+  const hasRule = t => t.includes(MEDICAL_RULE.slice(0, 40));
+
+  if (kind === 'groq') {
+    if (!Array.isArray(body.messages)) return bodyText;
+    const text = m => (m && typeof m.content === 'string') ? m.content : _texts(m && m.content);
+    const first = body.messages.find(m => m && m.role !== 'assistant');
+    const sys = body.messages.find(m => m && m.role === 'system' && typeof m.content === 'string');
+    const coachText = sys ? sys.content : (first ? text(first) : '');
+    if (!isCoach(coachText) || hasRule(coachText)) return bodyText;
+    if (sys) sys.content += '\n- ' + MEDICAL_RULE;
+    else body.messages.unshift({ role: 'system', content: MEDICAL_RULE });
+    return JSON.stringify(body);
+  }
+
+  const sysParts = body.systemInstruction && Array.isArray(body.systemInstruction.parts) ? body.systemInstruction.parts : null;
+  const firstContent = Array.isArray(body.contents) && body.contents[0] ? _texts(body.contents[0].parts) : '';
+  const coachText = sysParts ? _texts(sysParts) : firstContent;
+  if (!isCoach(coachText) || hasRule(coachText)) return bodyText;
+  if (sysParts) sysParts.push({ text: '- ' + MEDICAL_RULE });
+  else body.systemInstruction = { parts: [{ text: MEDICAL_RULE }] };
+  return JSON.stringify(body);
+}
+
 function cors(origin) {
   const allowedOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
@@ -959,7 +1011,7 @@ export default {
         if (await aiRateLimited(request, env)) {
           return jsonResponse({ error: 'Too many AI requests. Please wait a few minutes.' }, 429, origin);
         }
-        const body = await request.text();
+        const body = withMedicalRule(await request.text(), 'groq');
         const res = await fetch(GROQ_URL, {
           method: 'POST',
           headers: {
@@ -979,7 +1031,7 @@ export default {
       if (await aiRateLimited(request, env)) {
         return jsonResponse({ error: 'Too many AI requests. Please wait a few minutes.' }, 429, origin);
       }
-      const body = await request.text();
+      const body = withMedicalRule(await request.text(), 'gemini');
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${env.GEMINI_KEY}`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }
