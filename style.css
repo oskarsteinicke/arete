@@ -955,7 +955,7 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 /* Character front-and-center hero */
 .hm-hero-card--center {
   display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 18px 20px 22px;
+  padding: 16px 20px 18px;
 }
 .hm-hero-card--center .hm-hero-glow {
   top: 30px; left: 50%; right: auto; transform: translateX(-50%);
@@ -963,7 +963,7 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 }
 .hm-hero-card--center .hm-hero-date { margin-bottom: 12px; }
 .hm-hero-portrait {
-  width: 158px; height: 237px; margin-bottom: 14px; cursor: pointer;
+  width: 128px; height: 192px; margin-bottom: 12px; cursor: pointer;
   position: relative; z-index: 1;
 }
 .hm-hero-card--center .hm-hero-name { font-size: 25px; margin-bottom: 8px; position: relative; z-index: 1; }
@@ -990,20 +990,6 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 .hm-habits-bar-ct { font-size: 12px; color: var(--text-dim); font-weight: 600; }
 .hm-habits-track { height: 4px; background: rgba(var(--text-rgb), .06); border-radius: 2px; overflow: hidden; }
 .hm-habits-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .6s ease; }
-
-/* Pillar strip */
-.hm-pillars { display: flex; gap: 2px; padding: 14px 12px 4px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.hm-pillars::-webkit-scrollbar { display: none; }
-.hm-pc { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; padding: 10px 4px; border-radius: 14px; border: 1px solid transparent; transition: background .15s, border-color .3s, transform .18s var(--ease); }
-.hm-pc:active { background: rgba(var(--text-rgb), .03); transform: scale(0.94); }
-.hm-pc-active { border-color: rgba(var(--accent-rgb),.20); background: rgba(var(--accent-rgb),.04); }
-/* No habits in this pillar: it sits back so it does not read as unfinished. */
-.hm-pc-empty .hm-pc-ring, .hm-pc-empty .hm-pc-name { opacity: 0.38; }
-.hm-pc-ring { position: relative; width: 44px; height: 44px; }
-.hm-pc-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.hm-pc-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; }
-.hm-pc-icon svg { width: 17px; height: 17px; stroke: var(--accent-b); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; position: static; transform: none; }
-.hm-pc-name { font-size: 12.5px; color: var(--text-dim); text-align: center; }
 
 /* Section heading */
 .hm-sec { display: flex; align-items: baseline; justify-content: space-between; padding: 26px 20px 10px; }
@@ -1046,6 +1032,15 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 
 /* Challenge cards */
 .hm-chal-list { margin: 0 16px; background: var(--surface); border: 1px solid var(--border2); border-radius: 18px; overflow: hidden; }
+/* This week's goals, folded into one line under the quests */
+.hm-goals { margin: 10px 16px 0; background: var(--surface); border: 1px solid var(--border2); border-radius: 18px; overflow: hidden; }
+.hm-goals-sum { display: flex; align-items: center; gap: 12px; padding: 15px 16px; cursor: pointer; list-style: none; font-size: 15px; color: var(--text); }
+.hm-goals-sum::-webkit-details-marker { display: none; }
+.hm-goals-sum::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 2px 3px 0; border-right: 1.5px solid var(--text-dim); border-bottom: 1.5px solid var(--text-dim); transform: rotate(45deg); transition: transform .2s var(--ease); }
+.hm-goals[open] .hm-goals-sum::after { transform: rotate(-135deg); margin-bottom: -3px; }
+.hm-goals-sum:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 18px; }
+.hm-goals-ct { margin-left: auto; font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.hm-goals .hm-chal-list { margin: 0; border: 0; border-top: 1px solid rgba(var(--text-rgb), .05); border-radius: 0; background: none; }
 .hm-chal { padding: 15px 16px 16px; border-bottom: 1px solid rgba(var(--text-rgb), .05); }
 .hm-chal:last-child { border-bottom: none; }
 .hm-chal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
@@ -1694,6 +1689,54 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 .search-input::placeholder { color: var(--text-muted); }
 .search-input:focus { border-color: var(--accent); }
 
+/* ── Profile ───────────────────────────────────────────────────────────── */
+/* Progress only: who you are, this week, the pillars, achievements, and a
+   few places to go. Settings live behind the gear (renderSettings). */
+.pf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pf-gear { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--border2); background: var(--surface); color: var(--text-dim); cursor: pointer; transition: transform .15s var(--ease), color .15s; }
+.pf-gear:active { transform: scale(0.94); }
+.pf-gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-card { margin: 0 16px; background: var(--surface); border: 1px solid var(--border2); border-radius: 18px; overflow: hidden; }
+.pf-you { padding: 18px 16px 16px; }
+.pf-name { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font-family: var(--serif); font-size: 22px; color: var(--text); }
+.pf-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.pf-edit { font-family: var(--font); font-size: 13px; color: var(--accent-b); font-weight: 500; }
+.pf-lvl-row { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 8px; }
+.pf-lvl { font-size: 14px; color: var(--text-dim); }
+.pf-lvl b { font-family: var(--serif); font-size: 26px; color: var(--accent-b); font-weight: 700; margin: 0 2px; }
+.pf-lvl span { font-size: 13px; color: var(--accent); font-weight: 600; letter-spacing: .04em; }
+.pf-xp { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.pf-next { margin-top: 6px; font-size: 13px; color: var(--text-dim); text-align: right; }
+.pf-week-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; padding: 18px 16px 4px; }
+.pf-stat b { display: block; font-family: var(--font); font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pf-stat span { font-size: 13px; color: var(--text-dim); }
+.pf-stat .trend-badge { margin-left: 6px; font-size: 12.5px; }
+.pf-week-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 14px 16px; font-size: 13px; color: var(--text-dim); }
+.pf-week-foot b { color: var(--text); font-weight: 600; }
+.pf-more { display: block; width: 100%; padding: 14px 16px; border: 0; border-top: 1px solid rgba(var(--text-rgb), .05); background: none; color: var(--accent-b); font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; }
+.pf-more:active { background: rgba(var(--text-rgb), .03); }
+.pf-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid rgba(var(--text-rgb), .05); background: none; color: var(--text); font-size: 15px; text-align: left; cursor: pointer; }
+.pf-row:last-child { border-bottom: 0; }
+button.pf-row:active { background: rgba(var(--text-rgb), .03); }
+button.pf-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pf-row > span:not([class]), .pf-row > .pf-pl-name, .pf-row > .pf-ach-txt { flex: 1; min-width: 0; }
+.pf-row > .ic { flex: none; color: var(--text-dim); }
+.pf-chev { flex: none; color: var(--text-muted); }
+.pf-links { margin-top: 26px; }
+.pf-pl-ring { position: relative; flex: none; width: 40px; height: 40px; }
+.pf-pl-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.pf-pl-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.pf-pl-icon svg { width: 16px; height: 16px; stroke: var(--accent-b); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; position: static; transform: none; }
+.pf-pl-name, .pf-ach-txt { display: flex; flex-direction: column; gap: 2px; }
+.pf-pl-name small, .pf-ach-txt small { font-size: 13px; color: var(--text-dim); }
+.pf-pl-lv { flex: none; font-size: 13px; font-weight: 600; color: var(--accent-b); font-variant-numeric: tabular-nums; }
+/* No habits in this pillar: it sits back so it does not read as unfinished. */
+.pf-pl-empty .pf-pl-ring, .pf-pl-empty .pf-pl-lv { opacity: 0.38; }
+.pf-ach-row { cursor: default; }
+.pf-ach-icon { flex: none; width: 28px; font-size: 22px; text-align: center; }
+.pf-ach-locked .pf-ach-icon, .pf-ach-locked .pf-ach-txt { opacity: 0.45; }
+.pf-ach-got { flex: none; color: var(--accent-b); font-weight: 700; }
+
 /* ═══ TREND BADGES ═══════════════════════════════════════════════════ */
 .trend-badge {
   font-size: 10px; font-weight: 700; padding: 2px 6px;
@@ -1890,7 +1933,7 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 }
 .pc-ring svg circle:last-child,
 .pd-ring svg circle:last-child,
-.hm-pc-ring svg circle:last-child {
+.pf-pl-ring svg circle:last-child {
   animation: ring-fill var(--dur-draw) var(--ease) forwards;
 }
 
@@ -2279,8 +2322,6 @@ input.d-input[type="date"]::-webkit-date-and-time-value { text-align: left; min-
 
 /* Pillar card glow when active/selected */
 .pc.active {
-}
-.hm-pc-active {
 }
 
 /* Habit check — glow on completion */

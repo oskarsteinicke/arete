@@ -1429,26 +1429,42 @@ function _trendBadge(cur, prev) {
 }
 
 function renderStats() {
-  const {done,total} = totalPct();
+  // Settings is drawn by this name too: the switches on it, and the code
+  // behind them (themes, units, reminders, devices), redraw with renderStats()
+  // after a change, and should stay on the screen they were changed on.
+  if (curView === 'settings') return renderSettings();
   const best = Math.max(0, ...habits.map(h => log[h.id]?.streak || 0));
-  const q = QUOTES[meta.quoteIndex % QUOTES.length];
-  const psRows = PILLARS.map(p => { const {pct} = pillarPct(p.id); return `<div class="ps-row"><div class="ps-name">${p.name}</div><div class="ps-track"><div class="ps-fill" style="width:${(pct*100).toFixed(0)}%"></div></div><div class="ps-val">${Math.round(pct*10)}/10</div></div>`; }).join('');
-
   const { lvl, progress, needed } = xpToNextLevel(gamification.xp || 0);
   const xpBarPct = needed > 0 ? progress / needed : 1;
+
+  // Achievements: what has been earned, then the next few to go for. All 33
+  // used to be drawn, a screen and a half of locked badges for someone new.
   const unlockedSet = new Set(achievements);
-  const achHTML = ACHIEVEMENTS.map(a => `
-    <div class="g-ach-card ${unlockedSet.has(a.id) ? 'unlocked' : 'locked'}">
-      <div class="g-ach-icon">${a.icon}</div>
-      <div class="g-ach-name">${a.name}</div>
-      <div class="g-ach-desc">${a.desc}</div>
-    </div>`).join('');
-  const pillarLevels = PILLARS.map(p => `
-    <div class="g-pl-card">
-      ${p.icon}
-      <div class="g-pl-name">${p.name}</div>
-      <div class="g-pl-lv">Lv ${getPillarLevel(p.id)}</div>
-    </div>`).join('');
+  const achCard = a => {
+    const got = unlockedSet.has(a.id);
+    return `<div class="pf-row pf-ach-row${got ? '' : ' pf-ach-locked'}">
+      <span class="pf-ach-icon">${a.icon}</span>
+      <span class="pf-ach-txt">${a.name}<small>${a.desc}</small></span>
+      ${got ? '<span class="pf-ach-got" aria-label="Earned">✓</span>' : ''}
+    </div>`;
+  };
+  const earned = ACHIEVEMENTS.filter(a => unlockedSet.has(a.id));
+  const next = ACHIEVEMENTS.filter(a => !unlockedSet.has(a.id));
+  const shown = _pfShowAllAch ? [...earned, ...next] : [...earned.slice(-3), ...next.slice(0, 3)];
+  const achHTML = shown.map(achCard).join('');
+  const achMore = shown.length < ACHIEVEMENTS.length;
+
+  // The pillars: today's ring, the pillar's level, and a tap into it. They
+  // were on Home as a strip of rings, and here twice more as scores and levels.
+  const pillarRows = PILLARS.map(p => {
+    const pr = pillarPct(p.id);
+    const empty = !pillarHabits(p.id).length;
+    return `<button class="pf-row pf-pl${empty ? ' pf-pl-empty' : ''}" id="pf-pl-${p.id}" onclick="go('pillar',{pillar:'${p.id}'})">
+      <span class="pf-pl-ring">${ring(23, pr.pct, 2.5)}<span class="pf-pl-icon">${p.icon}</span></span>
+      <span class="pf-pl-name">${p.name}<small>${empty ? 'No habits yet' : `${pr.done} of ${pr.total} today`}</small></span>
+      <span class="pf-pl-lv">Lv ${getPillarLevel(p.id)}</span>${_pfChev}
+    </button>`;
+  }).join('');
 
   // Weekly summary stats
   ensureWeeklyStats();
@@ -1491,7 +1507,7 @@ function renderStats() {
       <div class="sh ani" style="display:flex;align-items:flex-start;justify-content:space-between">
         <div><div class="sh-title">Profile</div><div class="sh-sub">Become your greatest self.</div></div>
       </div>
-      <div class="cal-view-seg ani" style="margin:0 24px 12px">
+      <div class="cal-view-seg ani" style="margin:0 16px 12px">
         <button class="cal-vbtn" onclick="window._statsSubView='profile';renderStats()">Profile</button>
         <button class="cal-vbtn cal-vbtn-active" onclick="window._statsSubView='calendar';renderStats()">Calendar</button>
       </div>
@@ -1590,30 +1606,85 @@ function renderStats() {
   }
 
   document.getElementById('view').innerHTML = `
-    <div class="sh ani" style="display:flex;align-items:flex-start;justify-content:space-between">
+    <div class="sh ani pf-head">
       <div><div class="sh-title">Profile</div><div class="sh-sub">Become your greatest self.</div></div>
-      <button class="w-action-btn" style="margin:0;padding:10px 16px;font-size:13px;width:auto" onclick="openEditName()">Edit Name</button>
+      <button class="pf-gear" onclick="go('settings')" aria-label="Settings">${icon('settings', 20)}</button>
     </div>
-    <div class="cal-view-seg ani" style="margin:0 24px 12px">
+    <div class="cal-view-seg ani" style="margin:0 16px 12px">
       <button class="cal-vbtn cal-vbtn-active" onclick="window._statsSubView='profile';renderStats()">Profile</button>
       <button class="cal-vbtn" onclick="window._statsSubView='calendar';renderStats()">Calendar</button>
     </div>
-    <div class="da-section ani" style="margin:0 24px 16px;padding:16px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border2)">
-        <div>
-          <div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:2px">Name</div>
-          <div style="font-family:var(--serif);font-size:20px;color:var(--text)" id="profile-name-display">${userName() || 'Tap Edit Name →'}</div>
-        </div>
-      </div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
-        <div style="font-size:13px;color:var(--text-dim)">Level <span style="font-family:var(--serif);font-size:26px;color:var(--accent-b);font-weight:700">${lvl}</span> <span style="font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.04em">${getLevelTitle(lvl)}</span></div>
-        <div style="font-size:11px;color:var(--text-dim)">${(gamification.xp||0).toLocaleString()} XP</div>
+
+    <div class="pf-card pf-you ani">
+      <button class="pf-name" onclick="openEditName()" aria-label="Edit your name">
+        <span id="profile-name-display">${esc(userName() || 'Add your name')}</span><span class="pf-edit">Edit</span>
+      </button>
+      <div class="pf-lvl-row">
+        <div class="pf-lvl">Level <b>${lvl}</b> <span>${getLevelTitle(lvl)}</span></div>
+        <div class="pf-xp">${(gamification.xp||0).toLocaleString()} XP</div>
       </div>
       <div class="g-xp-bar-track"><div class="g-xp-bar-fill" style="width:${(xpBarPct*100).toFixed(1)}%"></div></div>
-      <div style="font-size:12.5px;color:var(--text-dim);text-align:right;margin-top:4px">${(needed-progress).toLocaleString()} XP to Level ${lvl+1}</div>
+      <div class="pf-next">${(needed-progress).toLocaleString()} XP to level ${lvl+1}</div>
     </div>
-    <div class="da-section ani" style="margin:0 24px 16px;padding:16px">
-      <div style="font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px">Settings</div>
+
+    <div class="hm-sec ani"><h2 class="hm-sec-title">This week</h2><div class="hm-sec-note">vs last week</div></div>
+    <div class="pf-card pf-week ani">
+      <div class="pf-week-grid">
+        <div class="pf-stat"><b>${ws.workoutDays.length}</b><span>Workouts</span>${_trendBadge(ws.workoutDays.length, _lastWeekWorkouts())}</div>
+        <div class="pf-stat"><b>${weekHabits7}</b><span>Habit days</span>${_trendBadge(weekHabits7, _lastWeekHabitDays())}</div>
+        <div class="pf-stat"><b>${ws.journalDays.length}</b><span>Journaled</span>${_trendBadge(ws.journalDays.length, _lastWeekJournalDays())}</div>
+        <div class="pf-stat"><b>${weekAvgCal !== null ? weekAvgCal.toLocaleString() : '—'}</b><span>Avg calories</span></div>
+      </div>
+      <div class="pf-week-foot">
+        <span>Best streak <b>${best} ${best === 1 ? 'day' : 'days'}</b></span>
+        <span>Perfect days <b>${meta.totalPerfectDays||0}</b></span>
+      </div>
+      <button class="pf-more" onclick="showWeeklyRecap()">Full recap</button>
+    </div>
+
+    <div class="hm-sec ani"><h2 class="hm-sec-title">Pillars</h2></div>
+    <div class="pf-card pf-list ani">${pillarRows}</div>
+
+    <div class="hm-sec ani"><h2 class="hm-sec-title">Achievements</h2><div class="hm-sec-note">${achievements.length} of ${ACHIEVEMENTS.length}</div></div>
+    <div class="pf-card pf-list ani" id="pf-ach">
+      ${achHTML}
+      ${achMore ? `<button class="pf-more" id="pf-ach-all" onclick="_pfShowAllAch=true;renderStats()">See all ${ACHIEVEMENTS.length}</button>` : ''}
+    </div>
+
+    <div class="pf-card pf-list pf-links ani">
+      <button class="pf-row" onclick="go('goals')">${icon('flag')}<span>My Goals</span>${_pfChev}</button>
+      <button class="pf-row" onclick="go('progressPhotos')">${icon('camera')}<span>Progress Photos</span>${_pfChev}</button>
+      <button class="pf-row" onclick="go('challenges')">${icon('swords')}<span>Challenges</span>${_pfChev}</button>
+      <button class="pf-row" onclick="go('leaderboard')">${icon('award')}<span>Leaderboard</span>${_pfChev}</button>
+      <button class="pf-row" onclick="shareInvite()">${icon('link')}<span>Invite a Friend</span>${_pfChev}</button>
+      <button class="pf-row" onclick="window.open('https://forms.gle/QMHZaYy2grUNmCpJ7','_blank');track('feedback_click')">${icon('edit')}<span>Send Feedback</span>${_pfChev}</button>
+    </div>
+    ${(typeof isGuest === 'function' && isGuest())
+      ? `<div class="guest-cta" style="margin:16px 24px 32px">
+           <div class="guest-cta-text">You're using Arete as a guest. Your data lives only on this device.</div>
+           <button class="guest-cta-btn" onclick="showSignup()">Create a free account to save & sync</button>
+         </div>`
+      : '<div style="height:24px"></div>'}`;
+  carryRings('profile-pillars', '.pf-pl-ring');
+}
+
+// The chevron on a Profile and Settings row
+const _pfChev = '<svg class="pf-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>';
+// "See all" on the achievements, for this visit
+let _pfShowAllAch = false;
+
+// ── SETTINGS ──────────────────────────────────────────────────────────────
+// Its own screen behind the gear on Profile. It used to be the first thing on
+// Profile, a full screen of switches above the person's own progress. The
+// rows are the same as they were; renderStats() draws this screen while it is
+// open, so every switch that redraws after a change still lands here.
+function renderSettings() {
+  document.getElementById('view').innerHTML = `
+    <button class="back" onclick="go('stats')"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Profile</button>
+    <div class="page-head ani"><div class="page-title">Settings</div></div>
+
+    <div class="hm-sec ani"><h2 class="hm-sec-title">App</h2></div>
+    <div class="da-section ani" style="margin:0 24px 8px;padding:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <div style="font-size:14px;color:var(--text)">Units</div>
         <div class="unit-toggle">
@@ -1741,44 +1812,9 @@ function renderStats() {
       </div>
     </div>
     ${typeof renderIntegrationsSection === 'function' ? renderIntegrationsSection() : ''}
-    <div class="s-grid ani">
-      <div class="s-card"><div class="s-val">${done}</div><div class="s-lbl">Today</div></div>
-      <div class="s-card"><div class="s-val">${best}</div><div class="s-lbl">Best Streak</div></div>
-      <div class="s-card"><div class="s-val">${meta.totalPerfectDays||0}</div><div class="s-lbl">Perfect Days</div></div>
-      <div class="s-card"><div class="s-val">${total}</div><div class="s-lbl">Total Habits</div></div>
-    </div>
-    <div class="da-section ani" style="margin:0 24px 8px">
-      <div class="sec-lbl" style="padding:0 0 10px">THIS WEEK vs LAST WEEK</div>
-      <div class="s-grid" style="margin:0">
-        <div class="s-card"><div class="s-val" style="font-size:22px">${ws.workoutDays.length}</div><div class="s-lbl">Workouts</div>${_trendBadge(ws.workoutDays.length, _lastWeekWorkouts())}</div>
-        <div class="s-card"><div class="s-val" style="font-size:22px">${weekHabits7}</div><div class="s-lbl">Habit Days</div>${_trendBadge(weekHabits7, _lastWeekHabitDays())}</div>
-        <div class="s-card"><div class="s-val" style="font-size:22px">${ws.journalDays.length}</div><div class="s-lbl">Journaled</div>${_trendBadge(ws.journalDays.length, _lastWeekJournalDays())}</div>
-        <div class="s-card"><div class="s-val" style="font-size:22px">${weekAvgCal !== null ? weekAvgCal.toLocaleString() : '—'}</div><div class="s-lbl">Avg Cal</div></div>
-      </div>
-    </div>
-    <div class="sec-lbl" style="padding-left:24px">Pillar Scores</div>
-    <div class="ps ani">${psRows}</div>
-    <div class="sec-lbl" style="padding-left:24px">Pillar Levels</div>
-    <div class="g-pillar-levels ani">${pillarLevels}</div>
-    <div class="sec-lbl" style="padding-left:24px">Achievements · ${achievements.length}/${ACHIEVEMENTS.length}</div>
-    <div class="g-ach-grid ani">${achHTML}</div>
-    <div class="sec-lbl" style="padding-left:24px">Today's Wisdom</div>
-    <div class="q-block ani">
-      <div class="q-mark">\u201C</div>
-      <div class="q-text" id="qt">${esc(q.text)}</div>
-      <div class="q-auth" id="qa">${esc(q.author)}</div>
-      <div class="q-nav"><button class="q-btn" onclick="rotQ(-1)">\u2190</button><button class="q-btn" onclick="rotQ(1)">\u2192</button></div>
-    </div>
-    ${typeof renderWeekInReview === 'function' ? renderWeekInReview() : ''}
-    ${typeof renderPremiumSettingsCard === 'function' ? `<div style="margin:16px 24px 4px">${renderPremiumSettingsCard()}</div>` : ''}
-    <button class="w-action-btn" style="margin:12px 24px 8px" onclick="go('goals')">${icon('flag')} My Goals</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="go('sleep')">${icon('moon')} Log Sleep</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="go('progressPhotos')">${icon('camera')} Progress Photos</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="shareRecap()">${icon('share')} Share Weekly Recap</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="go('leaderboard')">${icon('award')} Leaderboard</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="go('challenges')">${icon('swords')} Challenge a Friend</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="shareInvite()">${icon('link')} Invite a Friend</button>
-    <button class="w-action-btn" style="margin:0 24px 8px" onclick="window.open('https://forms.gle/QMHZaYy2grUNmCpJ7','_blank');track('feedback_click')">${icon('edit')} Send Feedback</button>
+    ${(typeof PAYWALL_ENABLED !== 'undefined' && PAYWALL_ENABLED && typeof renderPremiumSettingsCard === 'function') ? `<div style="margin:16px 24px 4px">${renderPremiumSettingsCard()}</div>` : ''}
+
+    <div class="hm-sec ani"><h2 class="hm-sec-title">Account</h2></div>
     <button class="w-action-btn" style="margin:0 24px 8px" onclick="window.open('https://get-arete.com/privacy.html','_blank')">Privacy Policy</button>
     ${(typeof isGuest === 'function' && isGuest())
       ? `<div class="guest-cta" style="margin:0 24px 8px">
@@ -1791,8 +1827,7 @@ function renderStats() {
          <button class="w-action-btn" style="margin:0 24px 8px;color:var(--danger);border-color:var(--danger)" onclick="if(confirm('Sign out?'))authSignOut()">Sign Out</button>
          <button class="w-action-btn" style="margin:0 24px 32px;color:var(--text-muted)" onclick="openDeleteAccount()">Delete Account</button>`}
     ${_errorLogHTML()}
-    <div style="text-align:center;padding:0 24px 28px;font-size:10px;color:var(--text-muted);letter-spacing:0.08em">ARETE ${(() => { try { return 'v' + (document.querySelector('script[src*="app.js?v="]').src.match(/v=(\d+)/) || [])[1]; } catch { return ''; } })()}</div>`;
-  qTimer = setInterval(() => rotQ(1), 30000);
+    <div style="text-align:center;padding:0 24px 28px;font-size:12.5px;color:var(--text-muted)">Arete ${(() => { try { return 'v' + (document.querySelector('script[src*="app.js?v="]').src.match(/v=(\d+)/) || [])[1]; } catch { return ''; } })()}</div>`;
 }
 
 // ── DELETE ACCOUNT ────────────────────────────────────────────────────────

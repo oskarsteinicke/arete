@@ -1856,6 +1856,7 @@ const _ICONS = {
   footprints: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/>',
   trend: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
   shield: '<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   timer: '<line x1="10" y1="2" x2="14" y2="2"/><line x1="12" y1="14" x2="15" y2="11"/><circle cx="12" cy="14" r="8"/>',
 };
 function icon(name, size = 18) {
@@ -2515,7 +2516,8 @@ function findProgram(id) { return allPrograms().find(p => p.id === id); }
 
 // ── NAV PARENT MAP ────────────────────────────────────────────────────────
 const NAV_PARENT = {
-  pillar: 'home',
+  // The pillars are opened from Profile
+  pillar: 'stats', settings: 'stats',
   habitCreate: 'habits',
   workoutPicker: 'workout', workoutAI: 'workout', workoutActive: 'workout', workoutHistory: 'workout', workoutBuilder: 'workout', exerciseBrowser: 'workout', prHistory: 'workout', workoutProgress: 'workout',
   dietAddMeal: 'diet', dietRecipes: 'diet', dietRecipeDetail: 'diet', dietGoals: 'diet', dietTrend: 'diet', dietTDEE: 'diet',
@@ -2710,7 +2712,7 @@ async function init() {
     return;
   } else {
     (() => {
-      const validViews = ['home','pillar','habits','habitCreate','stats','progressPhotos','workout','workoutPicker','workoutAI','workoutActive','workoutHistory','workoutProgress','workoutBuilder','exerciseBrowser','diet','dietAddMeal','dietRecipes','dietRecipeDetail','dietGoals','dietTrend','dietTDEE','library','calendar','sleep','challenges','goals','character','leaderboard'];
+      const validViews = ['home','pillar','habits','habitCreate','stats','progressPhotos','workout','workoutPicker','workoutAI','workoutActive','workoutHistory','workoutProgress','workoutBuilder','exerciseBrowser','diet','dietAddMeal','dietRecipes','dietRecipeDetail','dietGoals','dietTrend','dietTDEE','library','calendar','sleep','challenges','goals','character','leaderboard','settings'];
       const hash = location.hash.replace(/^#/, '');
       // pushState writes only the view name to the URL; the identifier these
       // screens need travels in history state, which a cold launch does not
@@ -3337,6 +3339,7 @@ function go(view, params = {}, pushState = true) {
     diet: renderDiet, dietAddMeal: renderDietAddMeal, dietRecipes: renderDietRecipes, dietRecipeDetail: renderDietRecipeDetail, dietGoals: renderDietGoals, dietTrend: renderDietTrend, dietTDEE: renderDietTDEE,
     progressPhotos: renderProgressPhotos, character: renderCharacter, goals: renderGoals,
     calendar: () => { window._statsSubView = 'calendar'; renderStats(); },
+    settings: () => renderSettings(),
   };
 
   let render = renders[view];
@@ -3690,29 +3693,6 @@ function tapHabit(id, suffix) {
   if (chk) { chk.classList.remove('pop'); void chk.offsetWidth; chk.classList.add('pop'); }
   if (typeof refreshTodayWeek === 'function') refreshTodayWeek();
   if (curView === 'pillar') refreshPillarRing();
-  if (curView === 'home') refreshHomePillars();
-}
-
-// On home, a tick moves its pillar's ring on from where it stood. The strip
-// used to stay on the old figure until the screen was redrawn.
-function refreshHomePillars() {
-  try {
-    PILLARS.forEach(p => {
-      const card = document.getElementById(`hm-pc-${p.id}`);
-      const old = card && card.querySelector && card.querySelector('.hm-pc-ring svg');
-      if (!old) return;
-      const pr = pillarPct(p.id);
-      const tmp = document.createElement('div');
-      tmp.innerHTML = ring(23, pr.pct, 2.5);
-      const next = tmp.firstElementChild;
-      const was = old.querySelector('circle:last-child').style.getPropertyValue('--ring-off');
-      const arc = next.querySelector('circle:last-child');
-      if (was === arc.style.getPropertyValue('--ring-off')) return;
-      arc.style.setProperty('--ring-from', was);
-      old.replaceWith(next);
-      card.classList.toggle('hm-pc-active', pr.done > 0);
-    });
-  } catch {}
 }
 
 function refreshPillarRing() {
@@ -3881,19 +3861,6 @@ function renderHome() {
     return streak;
   })();
 
-  // Pillar strip
-  // A pillar with no habits in it sits back: a short starter set leaves some
-  // empty, and an empty ring that looks like the others reads as a day not
-  // started. Tapping it opens the pillar, which offers habits to start it.
-  const pillarStrip = PILLARS.map(p => {
-    const pr = pillarPct(p.id);
-    const active = !pillarHabits(p.id).length ? ' hm-pc-empty' : (pr.done > 0 ? ' hm-pc-active' : '');
-    return `<div class="hm-pc${active}" id="hm-pc-${p.id}" onclick="go('pillar',{pillar:'${p.id}'})">
-      <div class="hm-pc-ring">${ring(23, pr.pct, 2.5)}<div class="hm-pc-icon">${p.icon}</div></div>
-      <div class="hm-pc-name">${p.name}</div>
-    </div>`;
-  }).join('');
-
   // Workout card
   const wProg = findProgram(workoutMeta.activeProgram) || WORKOUT_PROGRAMS[0];
   const wDay = wProg.days[workoutMeta.currentDayIndex % wProg.days.length];
@@ -3939,7 +3906,9 @@ function renderHome() {
   const questHTML = quests.map(q => questRowHTML(q, _questDone.has(q.id))).join('');
   const questsDone = quests.filter(q => _questDone.has(q.id)).length;
 
-  // Challenges
+  // This week's goals, folded into one line under the quests. They had a
+  // section of their own, and Home said "This week" next to the weekly
+  // challenge as well.
   const challenges = getWeeklyChallenges();
   const chalHTML = challenges.map(c => {
     const cDone = c.current >= c.goal;
@@ -3952,6 +3921,17 @@ function renderHome() {
       <div class="hm-chal-track"><div class="hm-chal-fill" style="width:${(cPct*100).toFixed(0)}%;${cDone ? 'background:var(--accent-b)' : ''}"></div></div>
     </div>`;
   }).join('');
+  const goalsDone = challenges.filter(c => c.current >= c.goal).length;
+
+  // One prompt at a time. Up to four used to stack at the bottom: habits left
+  // tonight, a challenge, welcome back and a share button. The first that has
+  // something to say is shown.
+  const prompt = [
+    () => getEveningReminder(),
+    () => _homeChallengeHTML(_overallStreak),
+    () => _homeWelcomeBackHTML(),
+    () => done > 0 ? `<button class="hm-share-btn ani" onclick="shareDailyCard()">📤 Share Today's Progress</button>` : '',
+  ].reduce((got, f) => got || f(), '');
 
   document.getElementById('view').innerHTML = `
     <div class="hm-hero ani">
@@ -3970,91 +3950,84 @@ function renderHome() {
     ${typeof coachInsightCardHTML === 'function' ? coachInsightCardHTML() : ''}
     ${typeof patternCardHTML === 'function' ? patternCardHTML() : ''}
 
-    <div class="hm-pillars ani">${pillarStrip}</div>
-
-    ${(() => {
-      const wb = getWelcomeBack();
-      if (!wb) return '';
-      const msgs = [
-        'The best time to start again is now.',
-        'Every master was once a beginner who came back.',
-        'Consistency beats perfection. You showed up today.',
-        'The gap doesn\'t matter. The return does.',
-      ];
-      return `<div class="hm-wb-banner ani">
-        <div class="hm-wb-icon">👋</div>
-        <div class="hm-wb-body">
-          <div class="hm-wb-title">Welcome back</div>
-          <div class="hm-wb-text">${msgs[Math.floor(Math.random() * msgs.length)]}</div>
-        </div>
-      </div>`;
-    })()}
-
     <div class="hm-sec ani">
       <h2 class="hm-sec-title">Today's quests</h2>
       <div class="hm-sec-note" id="quest-count">${questsDone} of ${quests.length}</div>
     </div>
     <div class="hm-quest-list ani" id="quest-section">${questHTML}</div>
-    ${challenges.length ? `<div class="hm-sec ani"><h2 class="hm-sec-title">This week</h2></div>
-    <div class="hm-chal-list ani">${chalHTML}</div>` : ''}
+    ${challenges.length ? `<details class="hm-goals ani">
+      <summary class="hm-goals-sum"><span>Weekly goals</span><span class="hm-goals-ct">${goalsDone} of ${challenges.length} done</span></summary>
+      <div class="hm-chal-list">${chalHTML}</div>
+    </details>` : ''}
+
+    ${prompt}
 
     <!-- Daily quote -->
     <div class="hm-quote ani">
       <div class="hm-quote-text">"${esc(QUOTES[meta.quoteIndex % QUOTES.length].text)}"</div>
       <div class="hm-quote-auth">${esc(QUOTES[meta.quoteIndex % QUOTES.length].author)}</div>
     </div>
-
-    ${done > 0 ? `<button class="hm-share-btn ani" onclick="shareDailyCard()">📤 Share Today's Progress</button>` : ''}
-
-    ${(() => {
-      // Show active challenges on home screen
-      if (typeof _getChallenges !== 'function') return '';
-      const active = _getChallenges().filter(c => c.endDate >= today());
-      if (!active.length) {
-        // No active challenges — show invite/challenge prompt
-        const dismissedAt = parseInt(localStorage.getItem('hvi_invite_dismissed') || '0');
-        const daysSinceDismiss = (Date.now() - dismissedAt) / 86400000;
-        if (_overallStreak >= 3 && daysSinceDismiss > 7) {
-          // The weekly challenge from Arete is the one to offer: it needs no
-          // friend to get going. Challenging a friend is a tap further in.
-          const wk = typeof AreteWeekly !== 'undefined' ? AreteWeekly.offer(today()) : null;
-          const wkTitle = wk && `${wk.startDate > today() ? "Next week's" : "This week's"} challenge: ${esc(wk.name)}`;
-          return `<div class="hm-feedback-banner ani" style="display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .12),rgba(var(--accent-rgb), .04));border:1px solid rgba(var(--accent-rgb), .2);border-radius:14px;cursor:pointer" onclick="go('challenges')">
-            <div style="font-size:24px;flex-shrink:0">${wk ? wk.icon : '⚔️'}</div>
-            <div style="flex:1;min-width:0">
-              <div style="font-weight:600;font-size:14px;color:var(--text)">${wk ? wkTitle : 'Challenge a friend'}</div>
-              <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${wk ? esc(wk.desc) + '. Same week for everyone.' : 'Compete on streaks, workouts, or journaling'}</div>
-            </div>
-            <button onclick="event.stopPropagation();localStorage.setItem('hvi_invite_dismissed',Date.now().toString());this.closest('.hm-feedback-banner').remove()" style="background:none;border:none;color:var(--text-dim);font-size:18px;padding:4px;cursor:pointer">✕</button>
-          </div>`;
-        }
-        return '';
-      }
-      // Show top active challenge
-      const ch = active[0];
-      const prog = _challengeProgress(ch);
-      const left = _daysLeft(ch);
-      return `<div class="hm-feedback-banner ani" style="padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .08),rgba(var(--accent-rgb), .02));border:1px solid rgba(var(--accent-rgb), .15);border-radius:14px;cursor:pointer" onclick="go('challenges')">
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-          <span style="font-size:20px">${ch.icon}</span>
-          <span style="font-weight:600;font-size:14px;color:var(--text)">${esc(ch.name)}</span>
-          <span style="margin-left:auto;font-size:11px;color:var(--text-dim)">${prog.done ? '✓ Done' : ch.startDate > today() ? _challengeWhen(ch, prog) : left + 'd left'}</span>
-        </div>
-        <div style="height:6px;background:rgba(var(--text-rgb), .06);border-radius:3px;overflow:hidden">
-          <div style="height:100%;width:${(prog.pct*100).toFixed(0)}%;background:${prog.done ? 'var(--accent-b)' : 'var(--accent)'};border-radius:3px;transition:width .3s"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:11px;color:var(--text-dim)">
-          <span>${prog.count}/${ch.goal}</span>
-          ${active.length > 1 ? `<span>+${active.length - 1} more</span>` : ''}
-        </div>
-      </div>`;
-    })()}
-
-    ${getEveningReminder()}
   `;
-  // Coming back after ticking something elsewhere, the pillar rings move on
-  // from where they stood.
-  carryRings('home-pillars', '.hm-pc-ring');
+}
+
+// "Welcome back" after two days or more away.
+function _homeWelcomeBackHTML() {
+  const wb = getWelcomeBack();
+  if (!wb) return '';
+  const msgs = [
+    'The best time to start again is now.',
+    'Every master was once a beginner who came back.',
+    'Consistency beats perfection. You showed up today.',
+    'The gap doesn\'t matter. The return does.',
+  ];
+  return `<div class="hm-wb-banner ani">
+    <div class="hm-wb-icon">👋</div>
+    <div class="hm-wb-body">
+      <div class="hm-wb-title">Welcome back</div>
+      <div class="hm-wb-text">${msgs[Math.floor(Math.random() * msgs.length)]}</div>
+    </div>
+  </div>`;
+}
+
+// The challenge you are in, or after a three-day streak the weekly one to join.
+function _homeChallengeHTML(_overallStreak) {
+  if (typeof _getChallenges !== 'function') return '';
+  const active = _getChallenges().filter(c => c.endDate >= today());
+  if (!active.length) {
+    const dismissedAt = parseInt(localStorage.getItem('hvi_invite_dismissed') || '0');
+    const daysSinceDismiss = (Date.now() - dismissedAt) / 86400000;
+    if (!(_overallStreak >= 3 && daysSinceDismiss > 7)) return '';
+    // The weekly challenge from Arete is the one to offer: it needs no
+    // friend to get going. Challenging a friend is a tap further in.
+    const wk = typeof AreteWeekly !== 'undefined' ? AreteWeekly.offer(today()) : null;
+    const wkTitle = wk && `${wk.startDate > today() ? "Next week's" : "This week's"} challenge: ${esc(wk.name)}`;
+    return `<div class="hm-feedback-banner ani" style="display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .12),rgba(var(--accent-rgb), .04));border:1px solid rgba(var(--accent-rgb), .2);border-radius:14px;cursor:pointer" onclick="go('challenges')">
+      <div style="font-size:24px;flex-shrink:0">${wk ? wk.icon : '⚔️'}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:14px;color:var(--text)">${wk ? wkTitle : 'Challenge a friend'}</div>
+        <div style="font-size:12.5px;color:var(--text-dim);margin-top:2px">${wk ? esc(wk.desc) + '. Same week for everyone.' : 'Compete on streaks, workouts, or journaling'}</div>
+      </div>
+      <button onclick="event.stopPropagation();localStorage.setItem('hvi_invite_dismissed',Date.now().toString());this.closest('.hm-feedback-banner').remove()" aria-label="Dismiss" style="background:none;border:none;color:var(--text-dim);font-size:18px;padding:4px;cursor:pointer">✕</button>
+    </div>`;
+  }
+  // The top active challenge
+  const ch = active[0];
+  const prog = _challengeProgress(ch);
+  const left = _daysLeft(ch);
+  return `<div class="hm-feedback-banner ani" style="padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .08),rgba(var(--accent-rgb), .02));border:1px solid rgba(var(--accent-rgb), .15);border-radius:14px;cursor:pointer" onclick="go('challenges')">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+      <span style="font-size:20px">${ch.icon}</span>
+      <span style="font-weight:600;font-size:14px;color:var(--text)">${esc(ch.name)}</span>
+      <span style="margin-left:auto;font-size:12.5px;color:var(--text-dim)">${prog.done ? '✓ Done' : ch.startDate > today() ? _challengeWhen(ch, prog) : left + 'd left'}</span>
+    </div>
+    <div style="height:6px;background:rgba(var(--text-rgb), .06);border-radius:3px;overflow:hidden">
+      <div style="height:100%;width:${(prog.pct*100).toFixed(0)}%;background:${prog.done ? 'var(--accent-b)' : 'var(--accent)'};border-radius:3px;transition:width .3s"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:12.5px;color:var(--text-dim)">
+      <span>${prog.count}/${ch.goal}</span>
+      ${active.length > 1 ? `<span>+${active.length - 1} more</span>` : ''}
+    </div>
+  </div>`;
 }
 
 
@@ -4080,7 +4053,7 @@ function renderPillar() {
     ${ready.length ? `<div class="sec-lbl" style="padding-top:20px">Ready-made</div>${ready.map(readyRowHTML).join('')}` : ''}
     <button class="w-action-btn" style="margin-top:20px" onclick="curHabitCat='${firstCat}';tryAddHabit()">Build your own</button>`;
   document.getElementById('view').innerHTML = `
-    <button class="back" onclick="go('home')"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Back</button>
+    <button class="back" onclick="go('stats')"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Profile</button>
     <div class="pd-head ani"><div class="pd-ring">${ring(32,pct,3.5)}<div class="pd-pct">${Math.round(pct*100)}%</div></div>
       <div class="pd-info"><div class="pd-name">${p.name}</div><div class="pd-sep"></div><div class="pd-desc">${p.desc}</div></div></div>
     <div class="sec-lbl pd-lbl">Habits \u00B7 ${done}/${total}</div>

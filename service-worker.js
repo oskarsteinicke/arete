@@ -1,4 +1,4 @@
-const CACHE = 'arete-v220';
+const CACHE = 'arete-v221';
 const ASSETS = [
   '/',
   '/index.html',

@@ -259,11 +259,15 @@ module.exports = function () {
     r.check('home says "Today" once', (html.match(/>Today</g) || []).length === 1, `(${(html.match(/>Today</g) || []).length} times)`);
     // What the in-place updates look for after a tick.
     r.check('the XP bar under the figure can be found', /id="hm-xp-fill" style="width:[\d.]+%"/.test(html), '(XP gains have nowhere to land)');
-    r.check('and so can each pillar ring', (html.match(/id="hm-pc-/g) || []).length === run(s, 'PILLARS.length'), '(pillar rings cannot be refreshed)');
+    // The pillar rings moved to Profile (Nov 30), one row per pillar.
+    r.check('home has no strip of pillar rings any more', !/id="hm-pc-/.test(html));
+    const prof = run(s, `curView='stats'; window._statsSubView='profile'; renderStats(); document.getElementById('view').innerHTML`) || '';
+    r.check('each pillar has its ring on Profile', (prof.match(/id="pf-pl-/g) || []).length === run(s, 'PILLARS.length'), '(pillars cannot be reached)');
+    run(s, `curView='home'`);
 
     // The Why and the goals lived on that box. They must still be reachable.
     const profile = require('fs').readFileSync(require('path').join(require('./harness').APP, 'profile.js'), 'utf8');
-    r.check('goals are one tap from Profile', /onclick="go\('goals'\)"[^>]*>[^<]*\$\{icon\('flag'\)\} My Goals/.test(profile), '(no way to reach goals)');
+    r.check('goals are one tap from Profile', /onclick="go\('goals'\)">\$\{icon\('flag'\)\}<span>My Goals<\/span>/.test(profile), '(no way to reach goals)');
     r.check('and the Why is edited from the goals screen', /class="goals-why[^"]*" onclick="editWhy\(\)"/.test(profile), '(no way to change the Why)');
   }
 
@@ -273,7 +277,7 @@ module.exports = function () {
   {
     const css = require('fs').readFileSync(require('path').join(require('./harness').APP, 'style.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
-    const HOME = ['hm-hero-date', 'hm-hero-lvl', 'hm-pc-name', 'hm-sec-title', 'hm-sec-note', 'tb-title', 'tb-ready-lbl',
+    const HOME = ['hm-hero-date', 'hm-hero-lvl', 'hm-goals-sum', 'hm-goals-ct', 'hm-sec-title', 'hm-sec-note', 'tb-title', 'tb-ready-lbl',
       'tb-cell-val', 'tb-cell-sub', 'tb-cell-lbl', 'ci-label', 'ci-lock', 'ci-text', 'hm-quest-lbl', 'hm-quest-xp',
       'hm-chal-lbl', 'hm-chal-ct', 'hm-quote-text', 'hm-quote-auth'];
     const small = [], caps = [];
@@ -289,6 +293,20 @@ module.exports = function () {
       if (!found) small.push(`${cls} (no rule)`);
     }
     r.check('every label is at least 12.5px', small.length === 0, `(${small.join(', ')})`);
+    // Profile had the same: 9 to 11px capitals on the badges and settings.
+    const PROFILE = ['pf-edit', 'pf-lvl', 'pf-xp', 'pf-next', 'pf-week-foot', 'pf-more', 'pf-row', 'pf-pl-lv'];
+    const psmall = [];
+    for (const cls of PROFILE) {
+      const re = new RegExp('(^|[\\s,}])\\.' + cls + '\\s*(,[^{]*)?\\{([^}]*)\\}', 'g');
+      let m, found = false;
+      while ((m = re.exec(css))) {
+        found = true;
+        const size = /font-size:\s*([\d.]+)px/.exec(m[3]);
+        if (size && +size[1] < 12.5) psmall.push(`${cls} ${size[1]}px`);
+      }
+      if (!found) psmall.push(`${cls} (no rule)`);
+    }
+    r.check('and nothing on Profile is either', psmall.length === 0, `(${psmall.join(', ')})`);
     // Capitals came back with the brand standard (headings and small labels
     // are set in spaced capitals); the size floor is what keeps them readable.
   }

@@ -106,7 +106,8 @@ module.exports = function () {
     run(s, `settings.theme = 'winter'; applyTheme();`);
     r.check('anything unknown gets dark', run(s, '_attrs["data-theme"]') === 'dark' && run(s, 'themeChoice()') === 'dark');
 
-    run(s, `settings.theme = 'dark'; window._statsSubView = 'profile'; renderStats();`);
+    // The theme switch is on Settings, which renderStats() draws while it is open
+    run(s, `settings.theme = 'dark'; curView = 'settings'; window._statsSubView = 'profile'; renderStats();`);
     const html = run(s, `document.getElementById('view').innerHTML`) || '';
     r.check('Settings offers Dark, Light and AuBs', /onclick="chooseTheme\('dark'\)">Dark</.test(html) && /onclick="chooseTheme\('light'\)">Light</.test(html) && /onclick="chooseTheme\('aubs'\)">AuBs</.test(html), `(${html.length})`);
     run(s, `chooseTheme('aubs');`);

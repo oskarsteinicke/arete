@@ -232,18 +232,19 @@ module.exports = async function () {
     r.check('a pillar that has habits offers nothing', rows(view(s)).length === 0 && !/No habits in/.test(view(s)));
   }
 
-  r.section('home sets an empty pillar back');
+  // The pillar rings moved from Home to Profile (Nov 30); the empty ones still sit back.
+  r.section('Profile sets an empty pillar back');
   {
+    const prof = sb2 => { run(sb2, "curView='stats'; window._statsSubView='profile'; renderStats()"); return view(sb2); };
     const s = await onPath('nutrition');
-    run(s, 'renderHome()');
-    const chip = id => (new RegExp(`<div class="([^"]*)" id="hm-pc-${id}"`).exec(view(s)) || [])[1] || '';
-    r.check('pillars with nothing in them are marked', ['mind', 'mastery', 'social', 'wealth'].every(id => /\bhm-pc-empty\b/.test(chip(id))), `(${chip('mind')})`);
-    r.check('the one with habits is not', chip('body') !== '' && !/hm-pc-empty/.test(chip('body')), `(${chip('body')})`);
+    const html = prof(s);
+    const chip = id => (new RegExp(`<button class="([^"]*)" id="pf-pl-${id}"`).exec(html) || [])[1] || '';
+    r.check('pillars with nothing in them are marked', ['mind', 'mastery', 'social', 'wealth'].every(id => /\bpf-pl-empty\b/.test(chip(id))), `(${chip('mind')})`);
+    r.check('the one with habits is not', chip('body') !== '' && !/pf-pl-empty/.test(chip('body')), `(${chip('body')})`);
     const css = fs.readFileSync(path.join(APP, 'style.css'), 'utf8');
-    r.check('and the mark dims them', /\.hm-pc-empty[^{]*\{[^}]*opacity:\s*0?\.\d+/.test(css));
+    r.check('and the mark dims them', /\.pf-pl-empty[^{]*\{[^}]*opacity:\s*0?\.\d+/.test(css));
     const all = await onPath('all');
-    run(all, 'renderHome()');
-    r.check('the complete path has none set back', !/hm-pc-empty/.test(view(all)));
+    r.check('the complete path has none set back', !/pf-pl-empty/.test(prof(all)));
   }
 
   r.section('a quest that cannot be finished is not offered');
