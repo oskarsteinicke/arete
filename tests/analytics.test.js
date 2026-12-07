@@ -308,7 +308,7 @@ module.exports = async function () {
   r.section('signing up does not also count as a login');
   {
     const s = sb();
-    run(s, `analyticsStart(); window.posthog.load(); init = function () {}; sendWelcomeWebhook = function () {};
+    run(s, `analyticsStart(); window.posthog.load(); init = function () {}; sendWelcomeEmail = function () {};
       authSignUp = async function () { return { ok: true }; };
       authSignIn = async function () { localStorage.setItem('hvi_session', ${JSON.stringify(SESSION('uuid-new'))}); return { ok: true }; };
       document.getElementById('auth-email').value = 'alex@example.com';

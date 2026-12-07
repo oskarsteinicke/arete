@@ -757,22 +757,26 @@ function getCurrentUserId() {
   return getSession()?.user?.id || null;
 }
 
-// Fire the post-signup welcome webhook via the Cloudflare Worker. Fully
-// non-blocking: never awaited, never throws, never blocks signup. The actual
-// n8n URL lives only as a Worker secret (N8N_WELCOME_WEBHOOK_URL), never here.
-function sendWelcomeWebhook(name, email) {
+// Ask the Worker to send the welcome email for the account that just signed
+// up. Fully non-blocking: never awaited, never throws, never blocks signup.
+// The Worker takes the address from this access token, not from anything sent
+// here, so the call only works for the person's own new account.
+function sendWelcomeEmail() {
   try {
+    const token = getAccessToken();
+    if (!token) { trackFail('welcome_webhook', 'no_session'); return; }
     fetch('https://arete-ai.oskarsteinicke.workers.dev/welcome', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name || '', email: email || '' }),
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: '{}',
     })
-      // The response used to be discarded entirely, so a workflow left on its
-      // n8n test URL dropped every real signup with nothing to show for it.
-      // Still never blocks or fails signup — it only makes the failure visible.
+      // The answer is read only to make a failure visible, with the provider's
+      // status when there is one: the n8n outage hid behind "upstream_error".
       .then(r => r.json().catch(() => ({})))
-      .then(d => { if (d && d.ok === false) trackFail('welcome_webhook', d.reason || 'unknown'); })
-      .catch(() => {});
+      .then(d => {
+        if (d && d.ok === false) trackFail('welcome_webhook', (d.reason || 'unknown') + (d.status ? ':' + d.status : ''));
+      })
+      .catch(() => trackFail('welcome_webhook', 'network'));
   } catch {}
 }
 
@@ -1500,8 +1504,6 @@ async function submitAuth() {
     localStorage.setItem('hvi_user_name', firstName);
     track('sign_up', { method: 'email' });
     justSignedUp = true;
-    // Fire welcome webhook (server-side via Worker; non-blocking, never breaks signup)
-    sendWelcomeWebhook(firstName, email);
     // Auto sign in after signup
     _authMode = 'signin';
   }
@@ -1528,6 +1530,8 @@ async function submitAuth() {
   // account first, so what the guest did on this device joins it.
   analyticsIdentify();
   if (!justSignedUp) track('login', { method: 'email' });
+  // The welcome email needs the new session, so it goes once sign-in is done.
+  if (justSignedUp) sendWelcomeEmail();
   document.getElementById('auth-overlay')?.remove();
   init();
 }

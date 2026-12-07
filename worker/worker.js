@@ -17,7 +17,9 @@
 //   STRIPE_PRICE_MONTHLY  — Stripe price ID for $7.99/mo Premium
 //   STRIPE_PRICE_YEARLY   — Stripe price ID for $59/yr Premium
 //   SUPABASE_SERVICE_KEY  — Supabase service_role key (updates user plan metadata)
-//   N8N_WELCOME_WEBHOOK_URL — n8n webhook URL POSTed to on each new signup
+//   RESEND_API_KEY        — Resend API key (sends the welcome email)
+//   WELCOME_FROM          — welcome email sender, domain verified in Resend
+//   WELCOME_REPLY_TO      — optional reply-to for the welcome email
 
 //   VAPID_PRIVATE_JWK     — Web push signing key (JWK). Set via: wrangler secret put VAPID_PRIVATE_JWK
 //   VAPID_PUBLIC_KEY      — Web push public key, must match VAPID_PUBLIC_KEY in app.js
@@ -828,48 +830,124 @@ async function handleStripeWebhook(request, env) {
   return new Response('ok', { status: 200 });
 }
 
-// Forward a new signup to the n8n welcome webhook. Server-side so the URL stays
-// secret. Always returns 200 to the client; a webhook failure never breaks signup.
-// n8n test URLs only accept a request while the editor is actively listening,
-// so a workflow left on its test URL silently drops every real signup.
-function _isN8nTestUrl(url) { return /\/webhook-test\//.test(url || ''); }
+// ── WELCOME EMAIL ─────────────────────────────────────────────────────────
+// The welcome email used to go through an n8n Cloud workflow. That workspace
+// went inactive when its trial ended (Jun 29, 2026), so every signup since got
+// nothing. The Worker now sends it itself through Resend.
+//
+// Identity comes from the caller's own access token, never from the body, the
+// same rule account deletion uses. Without that, anyone who found this URL
+// could make Arete email any address they liked. The address is the one on
+// the account, and each account is welcomed once: the send is recorded in its
+// metadata, and an account older than a day is never welcomed.
+//
+// Always answers 200: a welcome that fails must never break signup. The reason
+// and Resend's status come back so the app can report them.
+//
+// Secrets / vars:
+//   RESEND_API_KEY   — Resend API key (wrangler secret put RESEND_API_KEY)
+//   WELCOME_FROM     — sender, e.g. "Oskar from Arete <oskar@get-arete.com>";
+//                      its domain must be verified in Resend
+//   WELCOME_REPLY_TO — optional, where replies go (kept out of the repo)
+const RESEND_API = 'https://api.resend.com/emails';
+const WELCOME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-async function handleWelcome(body, env, origin) {
-  const { name, email } = body || {};
-  const url = env.N8N_WELCOME_WEBHOOK_URL;
-  if (!url) {
-    return jsonResponse({ ok: false, reason: 'not_configured' }, 200, origin);
-  }
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name || '', email: email || '' }),
-    });
-    // Report the upstream status: {ok:false} alone gave no way to tell a
-    // not-listening test webhook from a genuinely broken workflow.
-    return jsonResponse({
-      ok: res.ok,
-      status: res.status,
-      reason: res.ok ? undefined : (_isN8nTestUrl(url) ? 'test_url_not_listening' : 'upstream_error'),
-    }, 200, origin);
-  } catch (e) {
-    console.warn('[welcome] webhook failed:', e);
-    return jsonResponse({ ok: false, reason: 'unreachable' }, 200, origin);
-  }
+function welcomeText(firstName) {
+  const hi = firstName ? `Hi ${firstName},` : 'Hi,';
+  return `${hi}
+
+Welcome to Arete, where your journey to personal growth and discipline begins with every habit you nurture and every step you take.
+
+I built Arete because the systems that actually change your life are simple and consistent, not complicated. So start with one thing today: pick a single habit, track it, and show up again tomorrow.
+
+If anything ever gets in your way, just reply to this email. I read every one.
+
+Oskar
+Founder of Arete`;
 }
 
-// Configuration check that never fires the webhook, so it is safe to call at
-// any time. Deliberately returns only the host and whether the path looks like
-// a test URL — the full URL is a secret.
+function welcomeFirstName(me) {
+  const m = (me && me.user_metadata) || {};
+  const raw = String(m.name || m.full_name || '').trim().split(/\s+/)[0] || '';
+  // A name typed at signup goes into an email: keep it short and on one line.
+  return raw.replace(/[\r\n<>]/g, '').slice(0, 40);
+}
+
+async function handleWelcome(request, env, origin) {
+  const ok = (data) => jsonResponse(data, 200, origin);
+  if (!env.RESEND_API_KEY || !env.WELCOME_FROM || !env.SUPABASE_SERVICE_KEY) {
+    return ok({ ok: false, reason: 'not_configured' });
+  }
+  const auth = request.headers.get('Authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return ok({ ok: false, reason: 'missing_token' });
+
+  let me;
+  try {
+    const meRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { 'Authorization': `Bearer ${token}`, 'apikey': env.SUPABASE_SERVICE_KEY },
+    });
+    if (!meRes.ok) return ok({ ok: false, reason: 'invalid_session' });
+    me = await meRes.json();
+  } catch (e) {
+    return ok({ ok: false, reason: 'auth_unreachable' });
+  }
+  const userId = me && me.id;
+  const email = me && me.email;
+  if (!userId || !email) return ok({ ok: false, reason: 'invalid_session' });
+
+  const meta = me.user_metadata || {};
+  if (meta.welcome_sent_at) return ok({ ok: true, skipped: 'already_sent' });
+  const created = Date.parse(me.created_at || '');
+  if (!created || Date.now() - created > WELCOME_MAX_AGE_MS) {
+    return ok({ ok: true, skipped: 'not_new' });
+  }
+
+  const payload = {
+    from: env.WELCOME_FROM,
+    to: [email],
+    subject: 'Welcome to Arete',
+    text: welcomeText(welcomeFirstName(me)),
+  };
+  if (env.WELCOME_REPLY_TO) payload.reply_to = env.WELCOME_REPLY_TO;
+
+  let res;
+  try {
+    res = await fetch(RESEND_API, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+        // Two calls for the same account in quick succession send one email.
+        'Idempotency-Key': `welcome-${userId}`,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    console.warn('[welcome] send failed:', e);
+    return ok({ ok: false, reason: 'unreachable' });
+  }
+  if (!res.ok) return ok({ ok: false, status: res.status, reason: 'upstream_error' });
+
+  // Record the send so a later call never welcomes the account twice. Spread
+  // the existing metadata so nothing already on the account is lost. A failed
+  // write still answers ok: the email went out.
+  await updateUserMeta(userId, { ...meta, welcome_sent_at: new Date().toISOString() }, env).catch(() => false);
+  return ok({ ok: true, status: res.status });
+}
+
+// Configuration check that sends nothing, so it is safe to call at any time.
+// Says whether the pieces are set and which domain mail is sent from, never
+// the key or the full addresses.
 function handleWelcomeStatus(env, origin) {
-  const url = env.N8N_WELCOME_WEBHOOK_URL || '';
-  let host = null;
-  try { host = url ? new URL(url).host : null; } catch {}
+  const from = String(env.WELCOME_FROM || '');
+  const m = /@([^>\s]+)>?\s*$/.exec(from);
   return jsonResponse({
-    configured: !!url,
-    host,
-    looksLikeTestUrl: _isN8nTestUrl(url),
+    provider: 'resend',
+    configured: !!(env.RESEND_API_KEY && env.WELCOME_FROM && env.SUPABASE_SERVICE_KEY),
+    hasKey: !!env.RESEND_API_KEY,
+    fromDomain: m ? m[1] : null,
+    replyTo: !!env.WELCOME_REPLY_TO,
   }, 200, origin);
 }
 
@@ -927,7 +1005,7 @@ export default {
       return handleHealth(request, env, origin);
     }
 
-    // Welcome-webhook configuration check (GET, fires nothing)
+    // Welcome email configuration check (GET, sends nothing)
     if (path === '/welcome/status') {
       return handleWelcomeStatus(env, origin);
     }
@@ -980,9 +1058,10 @@ export default {
         return handlePortal(await request.json(), env, origin);
       }
 
-      // Post-signup welcome webhook (forwards to n8n; never fails the client)
+      // Post-signup welcome email, sent through Resend for the caller's own
+      // account (never fails the client)
       if (path === '/welcome') {
-        return handleWelcome(await request.json().catch(() => ({})), env, origin);
+        return handleWelcome(request, env, origin);
       }
 
       // OAuth token exchange
