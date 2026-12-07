@@ -33,7 +33,8 @@ const INTEGRATIONS = {
     // offline is what makes Whoop hand back a refresh token. Without it the
     // connection dies when the first access token does, an hour in.
     // body_measurement brings weight and height across when they change there.
-    scopes: 'read:recovery read:sleep read:workout read:body_measurement offline',
+    // cycles carry the whole day's burn, which the calorie target follows.
+    scopes: 'read:recovery read:sleep read:workout read:body_measurement read:cycles offline',
     authUrl: 'https://api.prod.whoop.com/oauth/oauth2/auth',
     tokenUrl: 'https://api.prod.whoop.com/oauth/oauth2/token',
     provides: ['sleep', 'workouts', 'recovery', 'weight']
@@ -685,6 +686,13 @@ function _whoopClock(iso, offset) { const l = _whoopLocal(iso, offset); return l
 // With Whoop connected, Whoop's night is the record. The screens that take
 // sleep by hand use these to step aside for a night Whoop has sent.
 function whoopConnected() { try { return !!_getIntegrations().whoop; } catch { return false; } }
+// Whether this connection may read Whoop's days (cycles). The permission was
+// added on Nov 30; a connection made before it has to be made again, once.
+// The scope Whoop granted comes back with the token (worker exchangeOAuthCode).
+function whoopHasCycles() {
+  try { return /(^|\s)read:cycles(\s|$)/.test((_getIntegrations().whoop || {}).scope || ''); } catch { return false; }
+}
+function whoopNeedsReconnect() { return whoopConnected() && !whoopHasCycles(); }
 function whoopHasNight(day) {
   const e = typeof sleepLog !== 'undefined' && sleepLog ? sleepLog[day] : null;
   return !!(e && e.source === 'whoop' && e.hours > 0);
@@ -807,12 +815,39 @@ function applyWhoopData(data, sleeps, workouts, burns) {
     Object.keys(dayBurn).forEach(day => {
       if (partial && day <= partial && burns[day]) return;
       const db = dayBurn[day];
-      burns[day] = { kcal: Math.round(db.kcal), strain: db.strain, n: db.n };
+      // Keep what the day's cycle said (applyWhoopCycles); only the activities change here.
+      burns[day] = Object.assign({}, burns[day], { kcal: Math.round(db.kcal), strain: db.strain, n: db.n });
     });
     took.burnDays = Object.keys(dayBurn).length;
   }
 
   return took;
+}
+
+// Whoop's days (cycles): what the whole day burned, resting included, not just
+// the activities. Each is filed under the date twelve hours after it began,
+// which is the day it covers whether Whoop starts it at sleep or at waking.
+// The current day has no end yet, and its total is the burn so far.
+//   burns[day].dayKcal: the day's total, in calories
+//   burns[day].dayDone: the day has ended, so the total is final
+function applyWhoopCycles(cycles, burns) {
+  let n = 0;
+  (cycles || []).forEach(c => {
+    const kj = c && c.score && c.score.kilojoule;
+    if (!(typeof kj === 'number' && kj > 0) || !c.start) return;
+    const t = Date.parse(c.start);
+    if (!isFinite(t)) return;
+    const day = _whoopDay(new Date(t + 12 * 3600000).toISOString(), c.timezone_offset);
+    if (!day) return;
+    const kcal = Math.round(kj / 4.184), done = !!c.end;
+    const cur = burns[day] || {};
+    // Two cycles on one date (a short night, a nap Whoop split on): the ended one
+    // stands, and between two of a kind the larger.
+    if (cur.dayKcal && cur.dayCycle !== c.id && (cur.dayDone && !done || (cur.dayDone === done && cur.dayKcal >= kcal))) return;
+    burns[day] = Object.assign({}, cur, { dayKcal: kcal, dayDone: done, dayCycle: c.id });
+    n++;
+  });
+  return n;
 }
 
 // Whoop pages at 25 records. Ten days of workouts can run past that for
@@ -882,6 +917,12 @@ async function _syncWhoop() {
 
   const burns = LS.get('hvi_burn_log', {}) || {};
   const took = applyWhoopData({ sleeps, recoveries, workouts, since }, sleepLog, workoutLog, burns);
+  // The whole day's burn, for connections that may read it. A failure here
+  // leaves the rest of the sync standing.
+  if (whoopHasCycles()) {
+    try { took.days = applyWhoopCycles(await _whoopGet('/cycle', since, pages), burns); }
+    catch (e) { console.warn('[whoop] days not read:', e && e.message); }
+  }
   // Eight weeks is plenty for a usual day (connect.js looks back four).
   const keepFrom = new Date(Date.now() - 56 * 86400000).toISOString().slice(0, 10);
   Object.keys(burns).forEach(d => { if (d < keepFrom) delete burns[d]; });
@@ -897,7 +938,7 @@ async function _syncWhoop() {
   if (first) { const i = _getIntegrations(); if (i.whoop) { i.whoop.backfilled = true; _saveIntegrations(i); } }
   // The score on home, the Sleep screen, today's session and today's calorie
   // target are built from this; show them without a relaunch. Not mid-workout.
-  if ((took.nights || took.recoveries || took.workouts) && typeof go === 'function' && typeof curView !== 'undefined' && ['home', 'sleep', 'workout', 'diet'].includes(curView)) {
+  if ((took.nights || took.recoveries || took.workouts || took.days) && typeof go === 'function' && typeof curView !== 'undefined' && ['home', 'sleep', 'workout', 'diet'].includes(curView)) {
     try { go(curView, {}, false); } catch {}
   }
   return took;
@@ -954,8 +995,11 @@ function renderIntegrationsSection(still) {
     const lastSync = int[key]?.lastSync;
     const syncAge = lastSync ? _timeAgo(lastSync) : null;
     const failed = connected && int[key].lastError && int[key].lastError > (lastSync || 0);
+    // A Whoop connection made before Nov 30 cannot read whole days yet
+    const reconnect = connected && key === 'whoop' && !failed && whoopNeedsReconnect();
     const status = !connected ? cfg.provides.join(', ')
       : failed ? 'Sync failed. Tap ↻ to try again.'
+      : reconnect ? `Synced ${syncAge || 'never'}. Reconnect so your calorie target counts your whole day.`
       : `Connected · synced ${syncAge || 'never'}`;
     return `<div class="intg-row">
       <div class="intg-icon">${cfg.icon}</div>
@@ -964,6 +1008,7 @@ function renderIntegrationsSection(still) {
         <div class="intg-status${failed ? ' intg-failed' : ''}">${status}</div>
       </div>
       <div class="intg-action">
+        ${reconnect ? `<button class="intg-btn intg-btn-conn" onclick="connectIntegration('whoop')">Reconnect</button>` : ''}
         ${connected
           ? `<button class="intg-btn intg-btn-sync" onclick="syncIntegration('${key}');this.textContent='Syncing…'" title="Sync now">↻</button>
              <button class="intg-btn intg-btn-disc" onclick="disconnectIntegration('${key}')" title="Disconnect">×</button>`

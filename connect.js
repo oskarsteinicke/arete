@@ -331,6 +331,21 @@ function typicalBurn() {
   return days >= 7 ? Math.round(total / days) : null;
 }
 
+// A usual whole day, from Whoop's days (integrations.js applyWhoopCycles): the
+// average of the finished ones over the last four weeks, resting included.
+// Null until there are `min` of them.
+function usualDayBurn(min) {
+  const log = _burnLog();
+  let n = 0, total = 0;
+  for (let i = 1; i <= 28; i++) {
+    const b = log[_cnDateKey(i)];
+    if (b && b.dayDone && b.dayKcal > 0) { n++; total += b.dayKcal; }
+  }
+  return n >= (min || 7) ? { kcal: Math.round(total / n), days: n } : null;
+}
+// What a day has burned so far, as Whoop counts the whole day.
+function dayBurnSoFar(day) { const b = _burnLog()[day || today()]; return b && b.dayKcal > 0 ? b : null; }
+
 // Training load as Whoop measured it: the last three days' burn against three
 // usual days, and how hard yesterday was. Counting sessions alone made a
 // match and a short session the same load.
@@ -411,16 +426,34 @@ function getTodaysMacroTargets(sess) {
   // a session burned, and eating all of it back could quietly close the
   // deficit; this way a hard day widens the deficit instead, even if Whoop
   // read high.
+  const cutting = typeof dietMeta !== 'undefined' && dietMeta && dietMeta.goalType === 'cut';
+  const earned = over => Math.min(cutting ? 500 : 1000, Math.round(over * (cutting ? 0.5 : 1) / 10) * 10);
   let burn = null;
   if (sess.source === 'logged' && sess.type !== 'rest') {
     const b = burnOn(today()), usual = b ? typicalBurn() : null;
     if (b && usual !== null) {
       const over = Math.max(0, b.kcal - usual);
-      const cutting = typeof dietMeta !== 'undefined' && dietMeta && dietMeta.goalType === 'cut';
-      const extra = Math.min(cutting ? 500 : 1000, Math.round(over * (cutting ? 0.5 : 1) / 10) * 10);
+      const extra = earned(over);
       burn = { kcal: b.kcal, usual, over: Math.round(over / 10) * 10, extra, cutting };
       adjCarbs = carbs + Math.round(extra / 4);
     }
+  }
+  // The whole day, when Whoop sends its days (read:cycles): the training, the
+  // walking and the resting together. Only activities counted before, so a day
+  // on your feet with no workout never moved the target. Same rules: only what
+  // goes past a usual whole day counts, half of it on a cut. The total grows
+  // as the day goes, so this can only add, and only once today has passed a
+  // usual day. It includes the training, so it is never added on top of the
+  // reading above: whichever gives more stands.
+  let day = null;
+  const dayB = dayBurnSoFar(today()), usualDay = dayB ? usualDayBurn(7) : null;
+  if (dayB && usualDay) {
+    const over = Math.max(0, dayB.dayKcal - usualDay.kcal);
+    const extra = earned(over);
+    const dayCarbs = carbs + Math.round(extra / 4);
+    const applied = extra > 0 && dayCarbs > adjCarbs;
+    if (applied) adjCarbs = dayCarbs;
+    day = { kcal: dayB.dayKcal, usual: usualDay.kcal, over: Math.round(over / 10) * 10, extra, cutting, applied };
   }
   // Calories = the user's set goal plus only the delta from the adjustment, so
   // a normal day shows their exact numbers (macros need not sum to calories).
@@ -430,7 +463,7 @@ function getTodaysMacroTargets(sess) {
     calories: adjCalories, protein: adjProtein, carbs: adjCarbs, fat,
     baseCalories: calories, baseCarbs: carbs, baseProtein: protein,
     adjusted: adjCarbs !== carbs || adjProtein !== protein,
-    type: sess.type, dayName: sess.dayName, source: sess.source, burn,
+    type: sess.type, dayName: sess.dayName, source: sess.source, burn, day,
   };
 }
 
@@ -438,6 +471,12 @@ function getTodaysMacroTargets(sess) {
 function macroAdjustReason() {
   const t = getTodaysMacroTargets();
   if (!t.adjusted) return '';
+  if (t.day && t.day.applied) {
+    const n = v => Math.round(v).toLocaleString('en-US');
+    const prot = t.type === 'hard' ? ', protein +10%' : '';
+    const half = t.day.cutting ? ', half of it so you stay in a deficit' : '';
+    return `Whoop: ${n(t.day.kcal)} cal burned today, ${n(t.day.over)} more than your usual day · +${n(t.day.extra)} cal as carbs${half}${prot}`;
+  }
   if (t.burn) {
     const n = v => Math.round(v).toLocaleString('en-US');
     const what = t.dayName || 'Today\'s training';
@@ -452,10 +491,40 @@ function macroAdjustReason() {
   return `${t.dayName || 'Training day'} · carbs +8%`;
 }
 
+// What Whoop counted today, said every day it is connected, not only on the
+// days it moved the target. Without it a usual day looked like Whoop was not
+// counted at all. Empty when the reason above already says it.
+function whoopTargetLine(t) {
+  if (typeof whoopConnected !== 'function' || !whoopConnected()) return '';
+  t = t || getTodaysMacroTargets();
+  if (!t || !t.calories) return '';
+  const n = v => Math.round(v).toLocaleString('en-US');
+  const target = `${n(t.calories)} cal`;
+  if (t.day) {
+    if (t.day.applied) return '';
+    return `Whoop: ${n(t.day.kcal)} cal burned so far today. Your usual day is ${n(t.day.usual)}, so ${target} stands until today passes it.`;
+  }
+  const reconnect = typeof whoopNeedsReconnect === 'function' && whoopNeedsReconnect()
+    ? ' Reconnect Whoop in Settings to count your whole day, not only workouts.' : '';
+  const soFar = dayBurnSoFar(today());
+  if (soFar) return `Whoop: ${n(soFar.dayKcal)} cal burned so far today. Your target starts following it after 7 days of Whoop data.`;
+  if (t.burn) {
+    if (t.adjusted && t.burn.extra) return reconnect.trim();
+    return `Whoop: ${n(t.burn.kcal)} cal of training today, about a usual day for you (${n(t.burn.usual)}), so ${target} stands.${reconnect}`;
+  }
+  return `Whoop: no training recorded yet today, so ${target} stands.${reconnect}`;
+}
+
 function macroAdjustBadgeHTML() {
   try {
     const t = getTodaysMacroTargets();
-    if (!t.adjusted) return '';
+    const whoop = whoopTargetLine(t);
+    if (!t.adjusted) {
+      if (!whoop) return '';
+      return `<div class="d-adjust-badge d-adjust-badge--note" style="border-left-color:var(--text-muted)">
+        <span class="d-adjust-whoop">${esc(whoop)}</span>
+      </div>`;
+    }
     const isHard = t.type === 'hard';
     const isRest = t.type === 'rest';
     const ic = (n, s) => (typeof icon === 'function' ? icon(n, s) : '');
@@ -464,6 +533,7 @@ function macroAdjustBadgeHTML() {
     return `<div class="d-adjust-badge" style="border-left-color:var(--text-muted)">
       <span class="d-adjust-main">${glyph} ${macroAdjustReason()}</span>
       <span class="d-adjust-base">${t.baseCalories.toLocaleString()} → ${t.calories.toLocaleString()} cal</span>
+      ${whoop ? `<span class="d-adjust-whoop">${esc(whoop)}</span>` : ''}
     </div>`;
   } catch { return ''; }
 }

@@ -2690,13 +2690,16 @@ nav.has-pill .ni.active::before { display: none; }
 .tb-coach-x { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; padding: 6px; }
 /* ══ CONNECTED SYSTEM: NUTRITION ADJUSTMENT BADGE ═══════════════════════ */
 .d-adjust-badge {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
   margin: 0 24px 8px; padding: 10px 14px;
   background: var(--surface2); border: 1px solid var(--border2); border-left-width: 3px;
   border-radius: 10px;
 }
 .d-adjust-main { font-size: 14px; color: var(--text); font-weight: 500; }
 .d-adjust-base { font-size: 13px; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* What Whoop counted today, said even when it changed nothing */
+.d-adjust-whoop { flex-basis: 100%; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.d-adjust-badge--note .d-adjust-whoop { color: var(--text-dim); }
 .hi-auto { font-size: 11px; opacity: 0.65; margin-left: 3px; }
 
 /* ══ PAYWALL / PREMIUM ══════════════════════════════════════════════════ */

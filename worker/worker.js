@@ -176,6 +176,9 @@ async function exchangeOAuthCode(service, code, redirect_uri, env) {
 
   // Strava includes athlete info
   if (data.athlete) result.athlete = { id: data.athlete.id, firstname: data.athlete.firstname };
+  // What was granted, so the app knows what it may ask for (a Whoop connection
+  // made before read:cycles was requested cannot read whole days).
+  if (typeof data.scope === 'string') result.scope = data.scope.slice(0, 500);
 
   return { status: 200, result };
 }
@@ -955,7 +958,8 @@ function handleWelcomeStatus(env, origin) {
 // This relays the person's own token unchanged and stores nothing. Only the
 // reads Arete uses are forwarded, plus the revoke Whoop asks for on disconnect.
 const WHOOP_API = 'https://api.prod.whoop.com/developer/v2';
-const WHOOP_READS = ['/activity/sleep', '/recovery', '/activity/workout', '/user/measurement/body'];
+// /cycle is the whole day's burn (read:cycles), which the calorie target follows.
+const WHOOP_READS = ['/activity/sleep', '/recovery', '/activity/workout', '/user/measurement/body', '/cycle'];
 
 async function handleWhoopApi(request, url, origin) {
   const p = url.searchParams.get('path') || '';

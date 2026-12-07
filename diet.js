@@ -636,6 +636,7 @@ function renderDiet() {
       <div class="da-stat"><div class="da-stat-val">${tdee !== null ? tdee.toLocaleString() : '—'}</div><div class="da-stat-lbl">${tdee !== null ? 'Est. daily burn' : 'Log 7 days to see this'}</div></div>
       <div class="da-stat"><div class="da-stat-val">${avgCal !== null ? avgCal.toLocaleString() : '—'}</div><div class="da-stat-lbl">Eaten, 7-day avg</div></div>
     </div>
+    ${whoopBaseHTML()}
     <div class="da-goal-btns">${goalBtns}</div>
     ${adaptiveRec}
   </div>`;
@@ -2058,6 +2059,55 @@ function renderDietTDEE() {
     <button class="w-finish" onclick="calculateTDEE()">CALCULATE</button>
     <div id="tdee-error"></div>
     <div id="tdee-results"></div>`;
+}
+
+// ── WHOOP'S USUAL DAY -> THE CALORIE TARGET ──────────────────────────────
+// With Whoop counting whole days, there is a measured usual day to hold the
+// target against. Like the bodyweight check below it is offered, never
+// applied: wearables can read high, and the weight trend stays the better
+// judge over months. It waits for two weeks of finished days, uses the same
+// goal offsets as "Use these targets" above, and says nothing when the target
+// is already within 150 cal of it.
+const _WHOOP_BASE_MIN_DAYS = 14;
+const _WHOOP_BASE_GAP = 150;
+const _WHOOP_BASE_OFFSETS = { cut: -400, maintain: 0, bulk: 300 };   // as computeAdaptiveTarget
+
+function whoopBaseCheck() {
+  if (typeof usualDayBurn !== 'function') return null;
+  const u = usualDayBurn(_WHOOP_BASE_MIN_DAYS);
+  if (!u) return null;
+  const goalType = (dietMeta && dietMeta.goalType) || 'maintain';
+  const suggested = Math.round((u.kcal + (_WHOOP_BASE_OFFSETS[goalType] || 0)) / 10) * 10;
+  const current = ((dietMeta && dietMeta.dailyGoals) || {}).calories || 0;
+  return { usual: u.kcal, days: u.days, goalType, suggested, current, offer: !!current && Math.abs(suggested - current) >= _WHOOP_BASE_GAP };
+}
+
+function whoopBaseHTML() {
+  const w = whoopBaseCheck();
+  if (!w) return '';
+  const n = v => v.toLocaleString('en-US');
+  const goalWords = { cut: 'On a cut, 400 under that', maintain: 'To stay where you are', bulk: 'On a bulk, 300 over that' };
+  return `<div class="dw-drift dw-whoop">
+      <div class="dw-drift-text">
+        Whoop puts your usual day at <strong>${n(w.usual)} cal</strong>, from your last ${w.days} days.
+        ${w.offer
+          ? `${goalWords[w.goalType] || 'From that'} is about <strong>${n(w.suggested)} cal</strong> a day <span class="dw-drift-arrow">${w.suggested < w.current ? '\u2193' : '\u2191'}</span> from your ${n(w.current)}. If your weight says otherwise over the next weeks, trust the scale.`
+          : `Your ${n(w.current)} target already fits it.`}
+      </div>
+      ${w.offer ? `<button class="w-action-btn" style="margin:10px 0 0;width:100%" onclick="applyWhoopBase()">Use ${n(w.suggested)} cal</button>` : ''}
+    </div>`;
+}
+
+// Calories to Whoop's number. Protein and fat stay, carbs take the difference.
+function applyWhoopBase() {
+  const w = whoopBaseCheck();
+  if (!w || !w.offer) return;
+  const g = dietMeta.dailyGoals || (dietMeta.dailyGoals = {});
+  const protein = g.protein || 0, fat = g.fat != null ? g.fat : Math.round(w.suggested * 0.25 / 9);
+  dietMeta.dailyGoals = { ...g, calories: w.suggested, carbs: Math.max(0, Math.round((w.suggested - protein * 4 - fat * 9) / 4)) };
+  LS.set('hvi_diet_meta', dietMeta);
+  if (typeof track === 'function') track('targets_from_whoop', { change: Math.round((w.suggested - w.current) / 50) * 50 });
+  go('diet');
 }
 
 // ── BODYWEIGHT DRIFT -> MACRO TARGETS ─────────────────────────────────────

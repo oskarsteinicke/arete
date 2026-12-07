@@ -198,7 +198,9 @@ module.exports = async function () {
     const scopes = run(s, 'INTEGRATIONS.whoop.scopes').split(' ');
     r.check('it can refresh itself', scopes.includes('offline'), '(connection dies after an hour)');
     r.check('it reads recovery, sleep, workouts and body measurements', ['read:recovery', 'read:sleep', 'read:workout', 'read:body_measurement'].every(x => scopes.includes(x)));
-    r.check('and nothing it does not use', scopes.length === 5, `(${scopes.join(' ')})`);
+    // Since Nov 30, whole days too: the calorie target follows the day's burn.
+    r.check('and whole days, for the calorie target', scopes.includes('read:cycles'));
+    r.check('and nothing it does not use', scopes.length === 6, `(${scopes.join(' ')})`);
     r.check('the sync reads body measurements', /\/user\/measurement\/body/.test(require('fs').readFileSync(require('path').join(require('./harness').APP, 'integrations.js'), 'utf8')));
     r.check('it talks to the current API', /\/developer\/v2$/.test(run(s, 'WHOOP_API')));
     const src = require('fs').readFileSync(require('path').join(require('./harness').APP, 'integrations.js'), 'utf8');
@@ -269,7 +271,7 @@ module.exports = async function () {
 
     const wsrc = require('fs').readFileSync(require('path').join(require('./harness').APP, 'worker', 'worker.js'), 'utf8');
     r.check('the Worker forwards to the v2 API', /api\.prod\.whoop\.com\/developer\/v2'/.test(wsrc));
-    r.check('and only the reads Arete uses', /WHOOP_READS = \['\/activity\/sleep', '\/recovery', '\/activity\/workout', '\/user\/measurement\/body'\]/.test(wsrc));
+    r.check('and only the reads Arete uses', /WHOOP_READS = \['\/activity\/sleep', '\/recovery', '\/activity\/workout', '\/user\/measurement\/body', '\/cycle'\]/.test(wsrc));
     r.check('the Worker allows the DELETE that revokes access', /Allow-Methods': '[^']*DELETE/.test(wsrc));
   }
 

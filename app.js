@@ -396,6 +396,7 @@ const PH_EVENTS = {
   readiness_breakdown_open: [],
   level_up: ['level'],
   achievement_unlock: ['achievement_id'],
+  targets_from_whoop: ['change'],
   challenge_created: ['template'],
   challenge_accepted: ['template'],
   leaderboard_group_created: [],
