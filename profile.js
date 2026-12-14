@@ -2042,6 +2042,14 @@ function injectOnboardingStyles() {
   document.head.appendChild(s);
 }
 
+// Under the name on the first screen. Someone who joined the January challenge
+// a second ago needs to see that it worked before they answer anything.
+function _obWelcomeSub() {
+  return typeof inMonthlyChallenge === 'function' && inMonthlyChallenge()
+    ? "You're in the challenge. A few quick questions and your list is ready."
+    : 'The pursuit of excellence in mind, body, and spirit.';
+}
+
 // The screen showing, so a skip can say where it happened.
 let _obStepShown = 0;
 function renderOnboarding(step) {
@@ -2066,7 +2074,7 @@ function renderOnboarding(step) {
       <div class="ob-welcome">
         <div class="ob-welcome-star"><img src="icon-192.png" alt="Arete" style="width:72px;height:72px;border-radius:16px"></div>
         <div class="ob-welcome-title">Arete<span class="dot">.</span></div>
-        <div class="ob-welcome-sub">The pursuit of excellence in mind, body, and spirit.</div>
+        <div class="ob-welcome-sub" id="ob-welcome-sub">${_obWelcomeSub()}</div>
         <button class="ob-welcome-btn" onclick="renderOnboarding(1)">GET STARTED \u2192</button>
       </div>`;
     if (typeof riseText === 'function') riseText(overlay.querySelector('.ob-welcome-title'), 150);
@@ -2124,7 +2132,9 @@ function renderOnboarding(step) {
       <div class="ob-title">Choose your path.</div>
       <div class="ob-sub">First say to yourself what you would be; and then do what you have to do.</div>
       <div class="ob-goal-grid">${cards}</div>
-      <div class="ob-hint">Your path picks your first five habits. You can add more at any time.</div>`;
+      <div class="ob-hint">${typeof inMonthlyChallenge === 'function' && inMonthlyChallenge()
+        ? 'Your challenge habits are already in. You can add more at any time.'
+        : 'Your path picks your first five habits. You can add more at any time.'}</div>`;
 
   } else if (step === 4) {
     const programs = [

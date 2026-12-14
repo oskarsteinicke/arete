@@ -45,6 +45,34 @@ var AreteWeekly = (function () {
     },
   ];
 
+  // The monthly challenge: one list of habits for a whole month, the same list
+  // the reels show. Joining puts the habits in the app; a day counts when
+  // enough of them are ticked. get-arete.com/january reads this too, so the
+  // page, the reel and the app say the same thing.
+  //
+  // `id` on a habit is permanent, like the template ids. h07, h08 and h13 are
+  // the app's own ready-made habits, so nobody ends up with two of them.
+  // `link` is what ticks it without a tap (connect.js).
+  var MONTHLY = [
+    {
+      id: 'mo_2027_01', icon: '❄️', name: 'January Challenge', month: 'January', page: '/january',
+      metric: 'list_days', need: 5,
+      startDate: '2027-01-01', endDate: '2027-01-31',
+      opens: '2026-12-20',      // the app offers it from here; a link works before
+      lastJoin: '2027-01-25',   // a week left is the least worth starting
+      rule: 'Never miss twice',
+      list: [
+        { id: 'h08', name: 'Sleep 7+ hours', category: 'health', link: 'sleep' },
+        { id: 'j01', name: 'Train 3x a week', category: 'fitness', link: 'workout', schedule: 'weekly', perWeek: 3 },
+        { id: 'h13', name: 'Hit your protein', category: 'health', link: 'protein' },
+        { id: 'h07', name: 'Hit your water goal', category: 'health', link: 'water' },
+        { id: 'j02', name: 'Read 10 pages', category: 'learning' },
+        { id: 'j03', name: 'Write one line at night', category: 'mindset', link: 'journal' },
+        { id: 'j04', name: 'No phone for the first 30 minutes', category: 'discipline' },
+      ],
+    },
+  ];
+
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   // Local midnight, never UTC: "2026-11-30" must stay a Monday everywhere.
@@ -86,6 +114,33 @@ var AreteWeekly = (function () {
     return forWeek(addDays(mon, 7)) || forWeek(FIRST);
   }
 
+  function monthlyById(id) {
+    for (var i = 0; i < MONTHLY.length; i++) if (MONTHLY[i].id === id) return MONTHLY[i];
+    return null;
+  }
+
+  // The monthly challenge the app should be offering on this day, or null.
+  function monthly(day) {
+    day = day || todayStr();
+    for (var i = 0; i < MONTHLY.length; i++) if (day >= MONTHLY[i].opens && day <= MONTHLY[i].lastJoin) return MONTHLY[i];
+    return null;
+  }
+
+  // What joining on this day means: from the first of the month, or from today
+  // for someone who is late, with a goal that fits the days left (25 of 31, so
+  // four days in five). Null once it is too late to start.
+  function monthlyFrom(m, day) {
+    day = day || todayStr();
+    if (day > m.lastJoin) return null;
+    var start = day > m.startDate ? day : m.startDate;
+    var days = Math.round((parse(m.endDate) - parse(start)) / 86400000) + 1;
+    var goal = Math.round(days * 0.8);
+    return {
+      startDate: start, endDate: m.endDate, duration: days, goal: goal,
+      desc: 'Do ' + m.need + ' of the ' + m.list.length + ' on ' + goal + ' days in ' + m.month,
+    };
+  }
+
   // The week after the one offered.
   function after(ch) { return forWeek(addDays(ch.startDate, 7)); }
 
@@ -105,5 +160,6 @@ var AreteWeekly = (function () {
     FIRST: FIRST, ROTATION: ROTATION,
     byId: byId, forWeek: forWeek, offer: offer, after: after,
     mondayOf: mondayOf, addDays: addDays, payload: payload, longDate: longDate,
+    MONTHLY: MONTHLY, monthly: monthly, monthlyById: monthlyById, monthlyFrom: monthlyFrom,
   };
 })();

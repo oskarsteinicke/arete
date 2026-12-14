@@ -2077,6 +2077,16 @@ button.pf-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 /* The weekly challenge from Arete, until it is joined */
 .chal-weekly { border-color: rgba(var(--accent-rgb), 0.35); }
 .chal-join-btn { padding: 11px; border-color: var(--orange); background: var(--orange); color: var(--on-orange); font-size: 14px; font-weight: 700; }
+/* The monthly challenge: its list before joining, its days after */
+.chal-rules { margin: 14px 0 0; padding: 0 0 0 22px; font-size: 15px; line-height: 1.75; color: var(--text); font-variant-numeric: tabular-nums; }
+.chal-rules li::marker { color: var(--text-dim); }
+.chal-rules .chal-rule { font-weight: 700; }
+.chal-note { margin-top: 12px; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.chal-days { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; margin-top: 14px; }
+.chal-day { aspect-ratio: 1; border-radius: 4px; background: rgba(var(--text-rgb), .06); }
+.chal-day.kept { background: var(--accent); }
+.chal-day.missed { background: none; box-shadow: inset 0 0 0 1px rgba(var(--text-rgb), .16); }
+.chal-day.now { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text-dim); }
 .chal-tmpl {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius);

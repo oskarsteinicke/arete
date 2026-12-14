@@ -209,7 +209,7 @@ module.exports = function () {
   }
 }
 
-function rest(r) {
+async function rest(r) {
   // Only "was it due yesterday" was checked before, so a multi-day gap left the
   // streak intact whenever the final day happened not to be a due day.
   r.section('a gap of several days breaks the streak');
@@ -471,6 +471,30 @@ function rest(r) {
     r.check('every logged day is lit', lit === 6, `(${lit} of 6 cells lit)`);
     r.check('and the rest are empty', (html.match(/hm-heat-0/g) || []).length === 91 - 6,
       `(${(html.match(/hm-heat-0/g) || []).length} empty)`);
+  }
+
+  // The history is kept by habit, so merging it like the day-keyed logs let
+  // whichever device synced last throw away the other one's days.
+  r.section('two devices keep each other\'s days');
+  {
+    const session = JSON.stringify({ access_token: 'a.' + Buffer.from(JSON.stringify({ exp: 4e9 })).toString('base64') + '.c', user: { id: 'u1' } });
+    for (const way of ['cloudPull', 'cloudPush']) {
+      const sent = [];
+      const s = createSandbox({
+        store: { hvi_session: session, hvi_analytics: 'denied', hvi_habit_history: JSON.stringify({ a: [dk(5), dk(1)], b: [dk(4)] }) },
+        fetch: async (u, o) => {
+          if (/hvi_data/.test(u) && o.body) sent.push(JSON.parse(o.body).data);
+          return { ok: true, status: 200, text: async () => '', json: async () => (/hvi_data/.test(u) && !o.body
+            ? [{ data: { hvi_habit_history: { a: [dk(5), dk(3), dk(2), dk(0)], c: [dk(2), dk(0)] } } }] : {}) };
+        },
+      });
+      await run(s, `${way}()`);
+      const h = JSON.parse(run(s, "localStorage.getItem('hvi_habit_history')"));
+      r.check(`${way}: days ticked on the other device are kept`, JSON.stringify(h.a) === JSON.stringify([dk(5), dk(3), dk(2), dk(1)]), JSON.stringify(h.a));
+      r.check(`${way}: a tick taken back here today does not return`, !h.a.includes(dk(0)));
+      r.check(`${way}: a habit only one device has comes along whole`, JSON.stringify(h.b) === JSON.stringify([dk(4)]) && JSON.stringify(h.c) === JSON.stringify([dk(2), dk(0)]));
+      if (way === 'cloudPush') r.check('and the cloud gets the same', sent.length === 1 && JSON.stringify(sent[0].hvi_habit_history) === JSON.stringify(h));
+    }
   }
 
   return r.finish();

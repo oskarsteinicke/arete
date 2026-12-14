@@ -995,6 +995,7 @@ async function cloudPush() {
               const local = JSON.parse(localStorage.getItem(k) || '{}');
               const merged = { ...cloud[k], ...local };
               if (k === 'hvi_sleep_log') mergeWhoopNights(merged, cloud[k]);
+              if (k === 'hvi_habit_history') mergeHabitHistory(merged, cloud[k]);
               localStorage.setItem(k, JSON.stringify(merged));
             } catch {}
           }
@@ -1174,6 +1175,21 @@ function mergeWhoopNights(merged, cloudSleep) {
   return merged;
 }
 
+// The habit history is kept by habit, not by day like the rest of the merged
+// logs, so "this device wins" threw away every day another device had ticked:
+// three days on a phone were gone once a laptop last opened on the first one
+// synced. Days gone by are taken from both. Today is left as this device has
+// it, or a tick taken back here would return from the cloud. Changes `merged`.
+function mergeHabitHistory(merged, cloudHist) {
+  const t = today();
+  Object.keys(cloudHist || {}).forEach(id => {
+    const c = cloudHist[id], l = merged[id];
+    if (!Array.isArray(c) || !Array.isArray(l) || l === c) return;
+    merged[id] = [...new Set(l.concat(c.filter(d => d < t)))].sort().slice(-60);
+  });
+  return merged;
+}
+
 async function cloudPull() {
   const uid = getCurrentUserId();
   if (!uid) return false;
@@ -1207,6 +1223,7 @@ async function cloudPull() {
           // Except a night from Whoop: it is the record, so it beats one typed
           // on this device, whichever device the Whoop sync ran on.
           if (k === 'hvi_sleep_log') mergeWhoopNights(merged, cloud[k]);
+          if (k === 'hvi_habit_history') mergeHabitHistory(merged, cloud[k]);
           localStorage.setItem(k, JSON.stringify(merged));
         } catch { localStorage.setItem(k, JSON.stringify(cloud[k])); }
       } else if (k === 'hvi_log') {
@@ -2530,7 +2547,14 @@ const NAV_PARENT = {
 };
 
 // ── INIT ──────────────────────────────────────────────────────────────────
+// True once this person's data is in memory. Signed in, that means after the
+// cloud has answered: before it, `habits` is empty or still this device's, and
+// anything that adds to it would save over the real list. Challenge links wait
+// for this (social.js).
+let _appLoaded = false;
+
 async function init() {
+  _appLoaded = false;
   injectAuthStyles();
   // Opened from a reset link: sign in with it and ask for the new password
   // straight away, on top of whatever loads underneath.
@@ -2622,6 +2646,10 @@ async function init() {
   injectGamificationStyles();
   injectOnboardingStyles();
   checkReset();
+  _appLoaded = true;
+  // Signed in after joining the monthly challenge as a guest: the account's own
+  // data has just replaced what was on this device, the challenge with it.
+  if (typeof rejoinMonthly === 'function') rejoinMonthly();
   // Initial sync status
   setSyncStatus('ok');
   // Sync on load: pull cloud data, merge, push, then reload in-memory state
@@ -3632,7 +3660,9 @@ function tapHabit(id, suffix) {
     // A ready-made habit is named by its library id instead. The source says
     // whether a person ticked it, a link did (food, water, sleep, a workout)
     // or a routine step did.
-    const ready = typeof HABIT_LIBRARY !== 'undefined' && HABIT_LIBRARY.some(x => x.id === id);
+    // The monthly challenge's own habits (weekly.js) count as ready-made too.
+    const ready = (typeof HABIT_LIBRARY !== 'undefined' && HABIT_LIBRARY.some(x => x.id === id))
+      || (typeof AreteWeekly !== 'undefined' && AreteWeekly.MONTHLY.some(m => m.list.some(x => x.id === id)));
     const hc = { source: suffix === '__auto' ? 'auto' : suffix === 'r' ? 'routine' : 'hand',
       kind: ready ? 'ready' : 'custom', streak: e.streak || 0 };
     if (ready) hc.habit_id = id;
@@ -4001,22 +4031,26 @@ function _homeChallengeHTML(_overallStreak) {
   if (!active.length) {
     const dismissedAt = parseInt(localStorage.getItem('hvi_invite_dismissed') || '0');
     const daysSinceDismiss = (Date.now() - dismissedAt) / 86400000;
-    if (!(_overallStreak >= 3 && daysSinceDismiss > 7)) return '';
+    // Around the new year the month comes before the week, and it does not wait
+    // for a streak: someone back on January 1 with none is who it is for.
+    const mo = typeof AreteWeekly !== 'undefined' ? AreteWeekly.monthly(today()) : null;
+    if (!((mo || _overallStreak >= 3) && daysSinceDismiss > 7)) return '';
     // The weekly challenge from Arete is the one to offer: it needs no
     // friend to get going. Challenging a friend is a tap further in.
     const wk = typeof AreteWeekly !== 'undefined' ? AreteWeekly.offer(today()) : null;
     const wkTitle = wk && `${wk.startDate > today() ? "Next week's" : "This week's"} challenge: ${esc(wk.name)}`;
     return `<div class="hm-feedback-banner ani" style="display:flex;align-items:center;gap:12px;padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .12),rgba(var(--accent-rgb), .04));border:1px solid rgba(var(--accent-rgb), .2);border-radius:14px;cursor:pointer" onclick="go('challenges')">
-      <div style="font-size:24px;flex-shrink:0">${wk ? wk.icon : '⚔️'}</div>
+      <div style="font-size:24px;flex-shrink:0">${mo ? mo.icon : wk ? wk.icon : '⚔️'}</div>
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:14px;color:var(--text)">${wk ? wkTitle : 'Challenge a friend'}</div>
-        <div style="font-size:12.5px;color:var(--text-dim);margin-top:2px">${wk ? esc(wk.desc) + '. Same week for everyone.' : 'Compete on streaks, workouts, or journaling'}</div>
+        <div style="font-weight:600;font-size:14px;color:var(--text)">${mo ? esc(mo.name) : wk ? wkTitle : 'Challenge a friend'}</div>
+        <div style="font-size:12.5px;color:var(--text-dim);margin-top:2px">${mo ? `${mo.list.length} habits and one rule: ${esc(mo.rule.toLowerCase())}.` : wk ? esc(wk.desc) + '. Same week for everyone.' : 'Compete on streaks, workouts, or journaling'}</div>
       </div>
       <button onclick="event.stopPropagation();localStorage.setItem('hvi_invite_dismissed',Date.now().toString());this.closest('.hm-feedback-banner').remove()" aria-label="Dismiss" style="background:none;border:none;color:var(--text-dim);font-size:18px;padding:4px;cursor:pointer">✕</button>
     </div>`;
   }
-  // The top active challenge
-  const ch = active[0];
+  // The top active challenge. One that has begun goes before one that has not:
+  // January joined in December would otherwise hide the week under way.
+  const ch = active.find(c => c.startDate <= today()) || active[0];
   const prog = _challengeProgress(ch);
   const left = _daysLeft(ch);
   return `<div class="hm-feedback-banner ani" style="padding:14px 16px;margin:0 16px 12px;background:linear-gradient(135deg,rgba(var(--accent-rgb), .08),rgba(var(--accent-rgb), .02));border:1px solid rgba(var(--accent-rgb), .15);border-radius:14px;cursor:pointer" onclick="go('challenges')">
@@ -4029,7 +4063,7 @@ function _homeChallengeHTML(_overallStreak) {
       <div style="height:100%;width:${(prog.pct*100).toFixed(0)}%;background:${prog.done ? 'var(--accent-b)' : 'var(--accent)'};border-radius:3px;transition:width .3s"></div>
     </div>
     <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:12.5px;color:var(--text-dim)">
-      <span>${prog.count}/${ch.goal}</span>
+      <span>${prog.count}/${ch.goal}${ch.metric === 'list_days' && ch.startDate <= today() ? ` days, today ${prog.today} of ${ch.need}` : ''}</span>
       ${active.length > 1 ? `<span>+${active.length - 1} more</span>` : ''}
     </div>
   </div>`;

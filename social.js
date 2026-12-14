@@ -806,6 +806,13 @@ function _findTemplate(id) {
 function _getChallenges() { return JSON.parse(localStorage.getItem('hvi_challenges') || '[]'); }
 function _saveChallenges(c) { localStorage.setItem('hvi_challenges', JSON.stringify(c)); if (typeof schedulePush === 'function') schedulePush(); }
 
+// How many of a monthly challenge's habits were done on a day.
+function _listDone(challenge, date, hist) {
+  return (challenge.habits || []).filter(id => date === today()
+    ? !!(log[id] && log[id].completedToday)
+    : (hist[id] || []).includes(date)).length;
+}
+
 function _challengeProgress(challenge) {
   const start = challenge.startDate;
   const end = challenge.endDate;
@@ -813,6 +820,9 @@ function _challengeProgress(challenge) {
   let count = 0;
   // Read once rather than per habit per day
   const hist = LS.get('hvi_habit_history', {}) || {};
+  // Only for the monthly challenge: each of its days, and today's count
+  const marks = [];
+  let doneToday = 0;
 
   for (let i = 0; i < challenge.duration; i++) {
     const d = new Date(start + 'T00:00:00');
@@ -844,13 +854,22 @@ function _challengeProgress(challenge) {
       case 'meal_days':
         if ((mealLog[date]?.meals || []).length > 0) count++;
         break;
+      case 'list_days': {
+        const n = _listDone(challenge, date, hist);
+        if (date === t) doneToday = n;
+        marks.push(n >= challenge.need);
+        if (n >= challenge.need) count++;
+        break;
+      }
       case 'sleep_nights':
         // A night is filed under the morning it ended, the day it was logged
         if ((sleepLog[date]?.hours || 0) >= (challenge.hours || 7)) count++;
         break;
     }
   }
-  return { count, pct: Math.min(1, count / challenge.goal), done: count >= challenge.goal };
+  const prog = { count, pct: Math.min(1, count / challenge.goal), done: count >= challenge.goal };
+  if (challenge.metric === 'list_days') { prog.marks = marks; prog.today = doneToday; }
+  return prog;
 }
 
 function _daysLeft(challenge) {
@@ -864,8 +883,10 @@ function _daysLeft(challenge) {
 function _challengeWhen(challenge, prog) {
   if (prog.done) return '✓ Complete!';
   if (challenge.startDate > today()) {
-    const day = new Date(challenge.startDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' });
-    return 'Starts ' + day;
+    // A weekly one starts within days. A month can be joined long before it
+    // begins, and "Starts Friday" would then be the wrong Friday.
+    return 'Starts ' + new Date(challenge.startDate + 'T00:00:00').toLocaleDateString('en-US',
+      challenge.monthly ? { month: 'long', day: 'numeric' } : { weekday: 'long' });
   }
   return _daysLeft(challenge) + 'd left';
 }
@@ -915,7 +936,17 @@ function _decodeChallenge(payload) {
   catch { return JSON.parse(raw); }                          // an older link, written as Latin-1
 }
 
+// The monthly one is shared as its page: the friend sees the list before the app.
+function _shareMonthly(m) {
+  const url = `https://get-arete.com${m.page}?utm_source=share&utm_medium=challenge`;
+  const text = `Do Arete's ${m.name} with me: ${m.list.length} habits and one rule, ${m.rule.toLowerCase()}. It's free.`;
+  if (navigator.share) navigator.share({ title: m.name, text, url }).catch(() => _copyChallengeLink(url));
+  else _copyChallengeLink(url);
+}
+
 function _shareChallengeLink(challenge) {
+  const month = challenge.monthly && typeof AreteWeekly !== 'undefined' && AreteWeekly.monthlyById(challenge.templateId);
+  if (month) { _shareMonthly(month); return; }
   const payload = _encodeChallenge({
     t: challenge.templateId,
     s: challenge.startDate,
@@ -947,6 +978,7 @@ function _copyChallengeLink(url) {
 function acceptChallenge(payload) {
   try {
     const data = _decodeChallenge(payload);
+    if (typeof AreteWeekly !== 'undefined' && AreteWeekly.monthlyById(data.t)) { joinMonthlyChallenge(data.t); return; }
     const tmpl = _findTemplate(data.t);
     if (!tmpl) return;
     const weekly = !CHALLENGE_TEMPLATES.includes(tmpl);
@@ -999,6 +1031,162 @@ function joinWeeklyChallenge() {
   acceptChallenge(decodeURIComponent(AreteWeekly.payload(ch)));
 }
 
+// ── THE MONTHLY CHALLENGE ─────────────────────────────────────────────────
+// A list of habits for a whole month (weekly.js). Joining puts the list in the
+// app, and it only ever adds: a habit someone already has that does the same
+// job is used as it is, and nothing of theirs is changed or removed.
+
+// The person's own habit for one line of the list: the same habit, one that
+// the same thing ticks (their "Morning workout" is their training), or one
+// they made under that name.
+function _ownHabitFor(item, links) {
+  const name = item.name.toLowerCase();
+  return habits.find(h => h.id === item.id)
+    || (item.link && habits.find(h => links[h.id] === item.link))
+    || habits.find(h => String(h.name || '').trim().toLowerCase() === name)
+    || null;
+}
+
+// Puts the list among the habits and returns the ids that count, in order.
+function _addMonthlyHabits(m) {
+  const links = LS.get('hvi_habit_links', {}) || {};
+  // Someone brand new starts on this list, not on this list and five others.
+  // Only before onboarding ends, and only while nothing has been touched.
+  if (!LS.get('hvi_onboarded', false) && typeof _isUntouchedSeed === 'function' && _isUntouchedSeed()) {
+    habits.forEach(h => { delete log[h.id]; delete links[h.id]; });
+    habits = [];
+  }
+  const added = [];
+  const ids = m.list.map(item => {
+    const own = _ownHabitFor(item, links);
+    if (own) return own.id;
+    const h = { id: item.id, name: item.name, category: item.category };
+    if (item.schedule) { h.schedule = item.schedule; h.perWeek = item.perWeek; }
+    habits.push(h);
+    // Kept if there: a guest's ticks are still in the log after signing in
+    if (!log[h.id]) log[h.id] = { streak: 0, lastCompletedDate: '', completedToday: false };
+    if (item.link) links[h.id] = item.link; else delete links[h.id];
+    added.push(item);
+    return h.id;
+  });
+  LS.set('hvi_habits', habits);
+  LS.set('hvi_log', log);
+  LS.set('hvi_habit_links', links);
+  // Slept well and logged it before joining: that habit is already done today
+  if (typeof recheckLink === 'function') added.forEach(item => { if (item.link) recheckLink(item.link); });
+  return ids;
+}
+
+const _MONTH_NOTE = 'hvi_monthly_joined';
+
+// Is this person in a monthly challenge that has not ended?
+function inMonthlyChallenge() {
+  return _getChallenges().some(c => c.monthly && c.endDate >= today());
+}
+
+// `from` is the day someone first joined, when a guest's challenge is put back
+// after signing in (rejoinMonthly, which is also the only quiet caller).
+function joinMonthlyChallenge(id, quiet, from) {
+  const m = typeof AreteWeekly !== 'undefined' && AreteWeekly.monthlyById(id);
+  if (!m || !Array.isArray(habits)) return false;
+  const say = msg => { if (!quiet && typeof _showToast === 'function') _showToast(msg); };
+  const challenges = _getChallenges();
+  if (challenges.some(c => c.templateId === m.id)) {
+    say('You already joined this challenge!');
+    if (!quiet) go('challenges');
+    return false;
+  }
+  const run = AreteWeekly.monthlyFrom(m, from || today());
+  if (!run) {
+    say(`The ${m.name} is closed. There is a new one every week.`);
+    if (!quiet) go('challenges');
+    return false;
+  }
+  const ids = _addMonthlyHabits(m);
+  challenges.push({
+    id: genId('ch'), templateId: m.id, icon: m.icon, name: m.name, desc: run.desc,
+    duration: run.duration, metric: m.metric, goal: run.goal, need: m.need, habits: ids,
+    startDate: run.startDate, endDate: run.endDate,
+    createdBy: 'Arete', accepted: true, monthly: true,
+  });
+  _saveChallenges(challenges);
+  // A guest who signs in later gets their account's data in place of this
+  // device's, and the challenge would go with it. rejoinMonthly reads this.
+  if (typeof getAccessToken === 'function' && !getAccessToken()) {
+    try { localStorage.setItem(_MONTH_NOTE, JSON.stringify({ id: m.id, from: today() })); } catch {}
+  }
+  if (quiet) return true;
+  track('challenge_accepted', { template: m.id });
+  say(`You're in. Your ${m.month} habits are ready.`);
+  if (!LS.get('hvi_onboarded', false)) {
+    try { localStorage.setItem('hvi_pending_challenge', '1'); } catch {}
+    // The first setup screen was drawn before the link was read
+    const sub = document.getElementById('ob-welcome-sub');
+    if (sub && typeof _obWelcomeSub === 'function') sub.textContent = _obWelcomeSub();
+  }
+  go('challenges');
+  return true;
+}
+
+// Called when an account's data has loaded (app.js, init).
+function rejoinMonthly() {
+  const note = LS.get(_MONTH_NOTE, null);
+  if (!note || typeof getAccessToken !== 'function' || !getAccessToken()) return false;
+  try { localStorage.removeItem(_MONTH_NOTE); } catch {}
+  return joinMonthlyChallenge(note.id, true, note.from);
+}
+
+function shareMonthlyChallenge(id) {
+  const m = AreteWeekly.monthlyById(id);
+  if (m) _shareMonthly(m);
+}
+
+// The card for the monthly challenge, until it has been joined.
+function _monthlyCardHTML(challenges) {
+  const m = typeof AreteWeekly !== 'undefined' && AreteWeekly.monthly(today());
+  if (!m || challenges.some(c => c.templateId === m.id)) return '';
+  const run = AreteWeekly.monthlyFrom(m, today());
+  const links = LS.get('hvi_habit_links', {}) || {};
+  const fresh = m.list.filter(item => !_ownHabitFor(item, links)).length;
+  const adds = !fresh ? 'You already have every habit on it.'
+    : `Adds ${fresh} habit${fresh === 1 ? '' : 's'} to yours. The ones you have stay as they are.`;
+  return `<div class="sec-lbl" style="padding:4px 24px 8px">From Arete</div>
+    <div class="chal-list ani"><div class="chal-card chal-weekly">
+      <div class="chal-card-head">
+        <div class="chal-card-icon">${m.icon}</div>
+        <div class="chal-card-info">
+          <div class="chal-card-name">${esc(m.name)}</div>
+          <div class="chal-card-desc">${esc(run.desc)}</div>
+        </div>
+      </div>
+      <ol class="chal-rules">${m.list.map(h => `<li>${esc(h.name)}</li>`).join('')}<li class="chal-rule">${esc(m.rule)}</li></ol>
+      <div class="chal-note">${adds}</div>
+      <div class="chal-actions">
+        <button class="chal-action-btn" onclick="shareMonthlyChallenge('${m.id}')">📤 Share</button>
+        <button class="chal-action-btn chal-join-btn" onclick="joinMonthlyChallenge('${m.id}')">Join</button>
+      </div>
+    </div></div>`;
+}
+
+// The month so far on a joined card: a square a day, and what today needs.
+function _monthlyDaysHTML(ch, prog) {
+  const t = today();
+  if (ch.startDate > t) return `<div class="chal-note">Your habits are in, so you can start today. Days count from ${_challengeWhen(ch, prog).replace('Starts ', '')}.</div>`;
+  const last = prog.marks.length - 1;      // today, or the final day once it is over
+  const live = ch.endDate >= t;
+  const cells = Array.from({ length: ch.duration }, (_, i) => {
+    const cls = prog.marks[i] ? ' kept' : i < last || (i === last && !live) ? ' missed' : '';
+    return `<span class="chal-day${cls}${live && i === last ? ' now' : ''}"></span>`;
+  }).join('');
+  const left = ch.need - prog.today;
+  const slipped = last > 0 && !prog.marks[last - 1];
+  const line = !live ? '' : left <= 0 ? 'Today counts.'
+    : slipped ? `Yesterday slipped, so today matters. ${left} more to go.`
+    : `${left} more and today counts.`;
+  return `<div class="chal-days" role="img" aria-label="${prog.count} of ${ch.duration} days kept">${cells}</div>
+    ${line ? `<div class="chal-note">${line}</div>` : ''}`;
+}
+
 // The card for the weekly challenge, until it has been joined.
 function _weeklyCardHTML(challenges) {
   if (typeof AreteWeekly === 'undefined') return '';
@@ -1024,6 +1212,8 @@ function _weeklyCardHTML(challenges) {
 
 function removeChallenge(id) {
   let challenges = _getChallenges();
+  // Left on purpose: signing in later must not bring it back
+  if (challenges.some(c => c.id === id && c.monthly)) { try { localStorage.removeItem(_MONTH_NOTE); } catch {} }
   challenges = challenges.filter(c => c.id !== id);
   _saveChallenges(challenges);
   renderChallenges();
@@ -1058,9 +1248,11 @@ function renderChallenges() {
           <span>${_challengeWhen(ch, prog)}</span>
         </div>
       </div>
+      ${ch.metric === 'list_days' ? _monthlyDaysHTML(ch, prog) : ''}
       <div class="chal-actions">
+        ${ch.metric === 'list_days' ? `<button class="chal-action-btn" onclick="go('habits')">Open habits</button>` : ''}
         <button class="chal-action-btn" onclick="reshareChallenge('${ch.id}')">📤 Share</button>
-        <button class="chal-action-btn chal-action-remove" onclick="if(confirm('Remove this challenge?'))removeChallenge('${ch.id}')">Remove</button>
+        <button class="chal-action-btn chal-action-remove" onclick="if(confirm('${ch.monthly ? 'Remove this challenge? Your habits stay.' : 'Remove this challenge?'}'))removeChallenge('${ch.id}')">Remove</button>
       </div>
     </div>`;
   }).join('') : '<div class="empty-state" style="padding:24px 0"><div class="empty-state-icon">⚔️</div><div class="empty-state-title">No active challenges</div><div class="empty-state-sub">Start one below and send it to a friend.</div></div>';
@@ -1080,7 +1272,9 @@ function renderChallenges() {
       </div>`;
     }).join('')}` : '';
 
-  const weeklyHTML = _weeklyCardHTML(challenges);
+  const weeklyHTML = _monthlyCardHTML(challenges) + _weeklyCardHTML(challenges);
+  // In the month already: that comes first, and another Join waits below it.
+  const monthFirst = inMonthlyChallenge();
   const templateHTML = CHALLENGE_TEMPLATES.map(t => `
     <div class="chal-tmpl" onclick="createChallenge('${t.id}')">
       <div class="chal-tmpl-icon">${t.icon}</div>
@@ -1094,9 +1288,10 @@ function renderChallenges() {
   document.getElementById('view').innerHTML = `
     <button class="back" onclick="go('home')"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg> Back</button>
     <div class="page-head ani"><div class="page-title">Challenges</div><div class="page-sub">Compete with friends. Stay accountable.</div></div>
-    ${weeklyHTML}
-    <div class="sec-lbl" style="padding:${weeklyHTML ? '20px' : '4px'} 24px 8px">Active</div>
+    ${monthFirst ? '' : weeklyHTML}
+    <div class="sec-lbl" style="padding:${weeklyHTML && !monthFirst ? '20px' : '4px'} 24px 8px">Active</div>
     <div class="chal-list ani">${activeHTML}</div>
+    ${monthFirst && weeklyHTML ? `<div style="height:16px"></div>${weeklyHTML}` : ''}
     ${completedHTML}
     <div class="sec-lbl" style="padding:20px 24px 8px">Start a Challenge</div>
     <div class="chal-tmpl-list ani">${templateHTML}</div>`;
@@ -1109,12 +1304,20 @@ function _checkChallengeParam() {
   if (ch) {
     // Remove param from URL
     if (history.replaceState) history.replaceState(null, '', location.pathname + location.hash);
-    // Accept after a small delay so the app has initialized
-    setTimeout(() => acceptChallenge(ch), 500);
+    // Once the person's data is in. This used to be a fixed half second, and
+    // on a slow connection a signed-in person's cloud data landed after it and
+    // replaced the challenge they had just joined.
+    _whenLoaded(() => acceptChallenge(ch));
   }
+}
+function _whenLoaded(fn, tries) {
+  if (typeof _appLoaded !== 'undefined' && _appLoaded) { setTimeout(fn, 300); return; }
+  if ((tries || 0) < 150) setTimeout(() => _whenLoaded(fn, (tries || 0) + 1), 200);   // half a minute
 }
 // Run on load
 _checkChallengeParam();
+// This file can arrive after the data did, so ask here as well
+if (typeof _appLoaded !== 'undefined' && _appLoaded) rejoinMonthly();
 
 // ══════════════════════════════════════════════════════════════════════════
 // LEADERBOARD — Group competition with friends
